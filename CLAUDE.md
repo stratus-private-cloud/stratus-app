@@ -1431,6 +1431,18 @@ asked for again.** WorkManager switches its own receivers on and off, the
 launcher answers that package change with an update, and so a failure
 retried on every update would loop.
 
+## The screen saver (stratus-app#271)
+
+**`StratusDream` is a `DreamService`** showing what `slideshow` picks in
+common code: the newest two hundred pictures of `photos/`, listed a month at
+a time back from now and stopping once there are enough, then shuffled by a
+seed. Each is `Thumbnails.of` at the screen's longer side, so it is the
+server's JPEG and a Stratus's alone, and the next is fetched while the current
+one shows. Views rather than Compose, two `ImageView`s crossfading, because a
+dream is a window with no activity behind it. What starts it is the system,
+so the end-to-end suite proves the slides and their pictures and leaves the
+dream itself to stratus-app#117.
+
 ## The launcher icon's menu
 
 **A Stratus's parts are on the icon's long press on Android**, the shortcuts

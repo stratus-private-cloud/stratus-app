@@ -35,6 +35,19 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- The library as a screen saver (stratus-app#271). The permission is
+             the system's, so only it can bind to this. -->
+        <service
+            android:name=".StratusDream"
+            android:exported="true"
+            android:label="Stratus photographs"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- The share sheet (stratus-app#128). Its own activity, translucent
              and out of recents, so sharing leaves somebody where they were.
              Every type, because a text or a link is refused with a line

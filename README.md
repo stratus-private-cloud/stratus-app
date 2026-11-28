@@ -137,6 +137,12 @@ Worth knowing before judging the app for it:
   Stratus's `photos/` timeline and its thumbnail, fetched once a day. Any
   other server gets the state alone, and so does a library with nothing from
   this month in the last ten years.
+- **A screen saver of the library**, on Android: choose *Stratus photographs*
+  in the system's screen saver settings and a phone or tablet on its charger
+  shows the newest 200 photographs of a Stratus's timeline in a shuffled order,
+  ten seconds each, with the date each was taken. What it shows is the
+  server's picture of each, at the screen's width. Against any other server
+  there is no timeline, and it says so.
 - **A backup only ever adds.** Deleting a photograph on the phone does not
   delete it on the server, and deleting a file on the server does not delete it
   on the phone — the only way to remove one from the phone is the next point,

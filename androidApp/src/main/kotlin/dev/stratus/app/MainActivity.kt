@@ -28,7 +28,9 @@ import dev.stratus.core.session.Ask
 import dev.stratus.ui.App
 import dev.stratus.ui.BackRequests
 import dev.stratus.ui.Shortcuts
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -90,11 +92,41 @@ class MainActivity : ComponentActivity() {
 
     private fun trash(localIds: List<String>) {
         if (Build.VERSION.SDK_INT < 30) return
-        val uris = localIds.mapNotNull { it.toLongOrNull() }.map {
-            ContentUris.withAppendedId(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), it)
+        lifecycleScope.launch {
+            val uris = withContext(Dispatchers.IO) { mediaUris(localIds) }
+            if (uris.isEmpty()) return@launch
+            val request = MediaStore.createTrashRequest(contentResolver, uris, true)
+            askToTrash.launch(IntentSenderRequest.Builder(request.intentSender).build())
         }
-        val request = MediaStore.createTrashRequest(contentResolver, uris, true)
-        askToTrash.launch(IntentSenderRequest.Builder(request.intentSender).build())
+    }
+
+    /**
+     * The library's ids as the collection each is in: the system refuses a
+     * trash request for a `Files` URI, which is the one the backup reads by.
+     */
+    private fun mediaUris(localIds: List<String>): List<Uri> {
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+        return localIds.mapNotNull { it.toLongOrNull() }.chunked(500).flatMap { ids ->
+            val found = mutableListOf<Uri>()
+            contentResolver.query(
+                files,
+                arrayOf(MediaStore.Files.FileColumns._ID, type),
+                "${MediaStore.Files.FileColumns._ID} IN (${ids.joinToString(",")})",
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val collection = when (cursor.getInt(1)) {
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        else -> continue
+                    }
+                    found += ContentUris.withAppendedId(collection, cursor.getLong(0))
+                }
+            }
+            found
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

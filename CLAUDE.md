@@ -531,8 +531,10 @@ Three surfaces, and no more than three:
    `into`, honoured only while that folder is still recent, since the
    system can keep a shortcut longer than this app does. The month's folder
    never becomes recent: it changes every month and is the default anyway.
-   Android 13 and later only, because before it a dynamic shortcut cannot
-   be kept off the launcher menu that holds a Stratus's parts.
+   They are on the launcher icon's menu too, ranked after a Stratus's parts:
+   `setExcludedFromSurfaces` keeps one off it only where the system has
+   AppSearch, and the share sheet never offers one so excluded -- found by
+   the emulator, where it was simply never listed.
 
    **Several can be deleted at once** (stratus-app#210): holding a row or a
    tile ticks it, as in any Android file manager, and the bar becomes the

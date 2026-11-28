@@ -16,6 +16,7 @@ import dev.stratus.core.backup.Transport
 import dev.stratus.core.cast.CastController
 import dev.stratus.core.cast.Caster
 import dev.stratus.core.dav.DavClient
+import dev.stratus.core.dav.DavResource
 import dev.stratus.core.documents.DocumentRef
 import dev.stratus.core.documents.DocumentTree
 import dev.stratus.core.files.BrowserController
@@ -30,6 +31,7 @@ import dev.stratus.core.files.SearchController
 import dev.stratus.core.media.Memory
 import dev.stratus.core.media.Thumbnails
 import dev.stratus.core.media.memoryOn
+import dev.stratus.core.media.slideshow
 import dev.stratus.core.server.Server
 import dev.stratus.core.server.ServerStore
 import dev.stratus.core.net.DavProber
@@ -297,6 +299,13 @@ class AppContainer(
         val instance = instances.instance() ?: return null
         val connection = connections.to(instance) ?: return null
         return memoryOn(connection.dav, year, month, day)
+    }
+
+    /** The screen saver's photographs (stratus-app#271); null signed out or on a server with no timeline. */
+    suspend fun slideshow(seed: Long): List<DavResource>? {
+        val instance = instances.instance() ?: return null
+        val connection = connections.to(instance) ?: return null
+        return slideshow(connection.dav, seed)
     }
 
     /** Finding a file by a word of its name, where the server has the method. */

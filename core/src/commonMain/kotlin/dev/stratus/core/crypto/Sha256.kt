@@ -8,28 +8,65 @@ package dev.stratus.core.crypto
  * person is asked to compare against what their server prints. One
  * implementation, tested against the FIPS 180-4 vectors, is the smaller risk.
  */
-fun sha256(input: ByteArray): ByteArray {
-    val h = intArrayOf(
+fun sha256(input: ByteArray): ByteArray = Sha256().apply { update(input) }.digest()
+
+/**
+ * The same digest fed a piece at a time, for a file too large to be one
+ * array: a camera roll's video, checked against the server before the phone
+ * lets go of it (stratus-app#270).
+ */
+class Sha256 {
+    private val h = intArrayOf(
         0x6a09e667, -0x4498517b, 0x3c6ef372, -0x5ab00ac6,
         0x510e527f, -0x64fa9774, 0x1f83d9ab, 0x5be0cd19,
     )
+    private val block = ByteArray(64)
+    private var filled = 0
+    private var length = 0L
+    private val w = IntArray(64)
 
-    // The message, a one bit, zeroes, and the length in bits as 64 bits big-endian.
-    val padded = ByteArray(((input.size + 9 + 63) / 64) * 64)
-    input.copyInto(padded)
-    padded[input.size] = 0x80.toByte()
-    val bits = input.size.toLong() * 8
-    for (i in 0 until 8) {
-        padded[padded.size - 1 - i] = ((bits ushr (8 * i)) and 0xff).toByte()
+    fun update(bytes: ByteArray, offset: Int = 0, count: Int = bytes.size - offset) {
+        var at = offset
+        val end = offset + count
+        length += count
+        while (at < end) {
+            val n = minOf(64 - filled, end - at)
+            bytes.copyInto(block, filled, at, at + n)
+            filled += n
+            at += n
+            if (filled == 64) {
+                compress(block)
+                filled = 0
+            }
+        }
     }
 
-    val w = IntArray(64)
-    for (block in padded.indices step 64) {
+    /** The message, a one bit, zeroes, and the length in bits as 64 bits big-endian. */
+    fun digest(): ByteArray {
+        val bits = length * 8
+        val tail = ByteArray(if (filled < 56) 64 - filled else 128 - filled)
+        tail[0] = 0x80.toByte()
+        for (i in 0 until 8) tail[tail.size - 1 - i] = ((bits ushr (8 * i)) and 0xff).toByte()
+        val counted = length
+        update(tail)
+        length = counted
+
+        val out = ByteArray(32)
+        for (i in 0 until 8) {
+            out[i * 4] = (h[i] ushr 24).toByte()
+            out[i * 4 + 1] = (h[i] ushr 16).toByte()
+            out[i * 4 + 2] = (h[i] ushr 8).toByte()
+            out[i * 4 + 3] = h[i].toByte()
+        }
+        return out
+    }
+
+    private fun compress(padded: ByteArray) {
         for (i in 0 until 16) {
-            w[i] = (padded[block + i * 4].toInt() and 0xff shl 24) or
-                (padded[block + i * 4 + 1].toInt() and 0xff shl 16) or
-                (padded[block + i * 4 + 2].toInt() and 0xff shl 8) or
-                (padded[block + i * 4 + 3].toInt() and 0xff)
+            w[i] = (padded[i * 4].toInt() and 0xff shl 24) or
+                (padded[i * 4 + 1].toInt() and 0xff shl 16) or
+                (padded[i * 4 + 2].toInt() and 0xff shl 8) or
+                (padded[i * 4 + 3].toInt() and 0xff)
         }
         for (i in 16 until 64) {
             val s0 = w[i - 15].rotateRight(7) xor w[i - 15].rotateRight(18) xor (w[i - 15] ushr 3)
@@ -67,15 +104,6 @@ fun sha256(input: ByteArray): ByteArray {
         h[0] += a; h[1] += b; h[2] += c; h[3] += d
         h[4] += e; h[5] += f; h[6] += g; h[7] += hh
     }
-
-    val out = ByteArray(32)
-    for (i in 0 until 8) {
-        out[i * 4] = (h[i] ushr 24).toByte()
-        out[i * 4 + 1] = (h[i] ushr 16).toByte()
-        out[i * 4 + 2] = (h[i] ushr 8).toByte()
-        out[i * 4 + 3] = h[i].toByte()
-    }
-    return out
 }
 
 /** Upper-case hex in colon-separated pairs, which is how every tool prints one. */

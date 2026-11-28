@@ -147,9 +147,11 @@ class AppContainer(
         /** Starts a pass now, which is the platform's to arrange. */
         backUpNow: () -> Unit = {},
         reportingChanged: (Boolean) -> Unit,
+        /** Moves photographs to the system's trash, asking first; null where nothing can (stratus-app#270). */
+        trash: ((List<String>) -> Unit)? = null,
     ) = SignedInController(
         instances, backup, reporting, ::signOut, ask, AskedOnce(secure, "notifications-asked"),
-        reportingChanged, backUpNow,
+        reportingChanged, backUpNow, trash,
     )
 
     suspend fun current(): Server? = instances.instance()

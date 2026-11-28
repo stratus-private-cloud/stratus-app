@@ -299,6 +299,21 @@ a running pass, which would settle again what it walked before the record
 went: `Backup.checkAgain` leaves it to that pass to forget at the top of its
 next round.
 
+**Freeing up space is the one thing that removes from the phone**
+(stratus-app#270), and the three rules stand because it is not a part of the
+backup: nothing deletes on its own, nothing reaches the server, and the
+settled record is not touched. What it offers is decided by `FreeUpSpace`
+**against the server now** and never against `settled`, which only grows and
+so goes on naming a file deleted there since: each month is listed again,
+and a file qualifies only at the same size, under an ETag that is a SHA-256,
+with the phone's bytes hashing to it. A server whose ETag is anything else
+offers nothing. A Live Photo and whatever is still queued are left alone.
+The hash is `Sha256` fed a piece at a time, the same one-file implementation
+the pins use. Android moves what was proved to the system's trash with
+`createTrashRequest`, which asks first and keeps it thirty days; iOS has no
+half yet, since a deletion nobody can test on a device is the last thing to
+ship unproved.
+
 **How far back a pass looks is a bound and never an authority.** `BackupMark`
 remembers how far into the library the last pass got, so a phone with forty
 thousand photographs stops enumerating all of them to find the three that are

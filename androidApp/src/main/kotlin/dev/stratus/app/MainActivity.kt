@@ -2,6 +2,7 @@ package dev.stratus.app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -10,11 +11,13 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dev.stratus.core.appContainer
@@ -80,6 +83,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // The system's own question before photographs go to its trash
+    // (stratus-app#270); whatever is answered, the backup screen reads the
+    // library again when the app comes back to the front.
+    private val askToTrash = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+
+    private fun trash(localIds: List<String>) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val uris = localIds.mapNotNull { it.toLongOrNull() }.map {
+            ContentUris.withAppendedId(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), it)
+        }
+        val request = MediaStore.createTrashRequest(contentResolver, uris, true)
+        askToTrash.launch(IntentSenderRequest.Builder(request.intentSender).build())
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         uploadInto?.let { outState.putString(UPLOAD_INTO, it) }
@@ -134,6 +151,7 @@ class MainActivity : ComponentActivity() {
                 back,
                 onBackUpNow = { BackupWorker.now(applicationContext) },
                 onAsk = { asks -> askFor.launch(permissionsFor(asks)) },
+                onTrash = if (Build.VERSION.SDK_INT >= 30) ::trash else null,
                 shortcuts = shortcuts,
                 onUpload = { folder ->
                     uploadInto = folder

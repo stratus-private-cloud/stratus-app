@@ -18,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.backup.AttentionReason
 import dev.stratus.core.backup.BackupState
+import dev.stratus.core.backup.Freeable
 import dev.stratus.core.backup.PendingUpload
 import dev.stratus.core.backup.WaitingReason
+import dev.stratus.core.session.Freeing
 import dev.stratus.ui.ActionRow
 import dev.stratus.ui.Footnote
 import dev.stratus.ui.Glyph
@@ -50,6 +52,11 @@ fun BackupScreen(
     onBackUpNow: (() -> Unit)?,
     /** Forgets what is settled and starts a pass (stratus-app#126), once confirmed. */
     onCheckAgain: () -> Unit,
+    freeing: Freeing,
+    /** Looks for what the server holds byte for byte (stratus-app#270); null where nothing can be freed. */
+    onFreeUp: (() -> Unit)?,
+    onTrash: () -> Unit,
+    onDismissFreeing: () -> Unit,
     onClose: () -> Unit,
 ) {
     var checking by remember { mutableStateOf(false) }
@@ -88,6 +95,23 @@ fun BackupScreen(
                 "photographs and queues them — it just waits for wifi to send them.",
         )
 
+        if (onFreeUp != null && chosenFolders > 0) {
+            Rule()
+            Section("Space on this phone") {
+                val hashing = freeing as? Freeing.Checking
+                ActionRow(
+                    Glyph.DELETE,
+                    "Free up space",
+                    if (hashing == null) {
+                        "Moves to the phone's trash what the server holds byte for byte."
+                    } else {
+                        "Checking ${size(hashing.done)} of ${size(hashing.of)}…"
+                    },
+                    onClick = { if (hashing == null) onFreeUp() },
+                )
+            }
+        }
+
         // The failures, with what the server said about each. A count on its
         // own tells somebody they have a problem and nothing about which one.
         if (failures.isNotEmpty()) {
@@ -101,6 +125,33 @@ fun BackupScreen(
                 }
             }
         }
+    }
+
+    when (freeing) {
+        is Freeing.Found -> AlertDialog(
+            onDismissRequest = onDismissFreeing,
+            title = { Text(if (freeing.freeable.localIds.isEmpty()) "Nothing to free" else "Free up space?") },
+            text = { Text(found(freeing.freeable)) },
+            confirmButton = {
+                if (freeing.freeable.localIds.isNotEmpty()) {
+                    TextButton(onClick = onTrash) { Text("Move to trash") }
+                } else {
+                    TextButton(onClick = onDismissFreeing) { Text("OK") }
+                }
+            },
+            dismissButton = if (freeing.freeable.localIds.isNotEmpty()) {
+                { TextButton(onClick = onDismissFreeing) { Text("Cancel") } }
+            } else {
+                null
+            },
+        )
+        Freeing.Failed -> AlertDialog(
+            onDismissRequest = onDismissFreeing,
+            title = { Text("Could not check") },
+            text = { Text("The server could not be asked, so nothing was offered. Try again when it is reachable.") },
+            confirmButton = { TextButton(onClick = onDismissFreeing) { Text("OK") } },
+        )
+        else -> Unit
     }
 
     if (checking) {
@@ -123,6 +174,22 @@ fun BackupScreen(
             dismissButton = { TextButton(onClick = { checking = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** What was found, said before anything moves. */
+internal fun found(freeable: Freeable): String {
+    val n = freeable.localIds.size
+    if (n == 0) {
+        return if (freeable.unverifiable > 0) {
+            "This server does not say what it stored, so nothing on the phone can be proved to be on it."
+        } else {
+            "Nothing on this phone is on the server byte for byte yet."
+        }
+    }
+    return (if (n == 1) "1 photograph or video" else "$n photographs and videos") +
+        ", ${size(freeable.bytes)}, are on the server byte for byte. They go to the phone's " +
+        "trash, where they can be restored for 30 days. Deleting them on the server later " +
+        "deletes the only copy."
 }
 
 /** What the Folders row says underneath itself, and nothing is said as nothing. */

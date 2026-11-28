@@ -7,6 +7,7 @@ import dev.stratus.core.dav.DavError
 import io.ktor.client.HttpClient
 import io.ktor.util.date.getTimeMillis
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +90,8 @@ class Backup(
     /** Where files picked by hand are read from (stratus-app#127), or null where nothing can pick one. */
     private val picked: PickedFiles? = null,
     private val now: () -> Long = { getTimeMillis() },
+    /** Told [recentFolders] whenever they change, so the platform can offer them to the share sheet. */
+    private val foldersChanged: suspend (List<String>) -> Unit = {},
 ) {
     private val sent = MutableStateFlow<Map<String, Long>>(emptyMap())
 
@@ -338,15 +341,28 @@ class Backup(
      * caller asks for, since only the platform can start one that outlives
      * the screen (stratus-app#127).
      */
-    suspend fun uploadByHand(folder: String, files: List<PickedFile>): List<String> =
-        database.pending().enqueueByHand(folder, files, now())
+    suspend fun uploadByHand(folder: String, files: List<PickedFile>): List<String> {
+        val at = now()
+        val queued = database.pending().enqueueByHand(folder, files, at)
+        val recent = database.recentFolders()
+        recent.used(folder, at)
+        foldersChanged(recent.list())
+        return queued
+    }
+
+    /** Where something was last put by hand, newest first and at most four (stratus-app#269). */
+    suspend fun recentFolders(): List<String> = database.recentFolders().list()
 
     /**
      * Queues what the share sheet handed over into the shares' folder of the
      * month (stratus-app#128). Nothing at all is a share that was not a file;
      * with nobody signed in, what was kept for it is let go of.
+     *
+     * [into] is one of [recentFolders], picked in the sheet (stratus-app#269),
+     * and makes it recent again. One that is not among them any more -- a
+     * shortcut the system kept after signing out -- is the default instead.
      */
-    suspend fun share(files: List<PickedFile>): ShareOutcome {
+    suspend fun share(files: List<PickedFile>, into: String? = null): ShareOutcome {
         if (files.isEmpty()) return ShareOutcome.NotAFile
         val server = instances.instance()
         if (server == null) {
@@ -354,8 +370,10 @@ class Backup(
             return ShareOutcome.SignedOut
         }
         val at = now()
-        val folder = shareFolder(server.backupRoot, at)
-        uploadByHand(folder, files.map { it.copy(name = sharedName(it.name, it.contentType, at)) })
+        val chosen = into?.trim('/')?.takeIf { it in recentFolders() }
+        val folder = chosen ?: shareFolder(server.backupRoot, at)
+        val named = files.map { it.copy(name = sharedName(it.name, it.contentType, at)) }
+        if (chosen != null) uploadByHand(folder, named) else database.pending().enqueueByHand(folder, named, at)
         return ShareOutcome.Queued(folder, files.size)
     }
 
@@ -400,6 +418,22 @@ class Backup(
 
     /** What there is to choose from on this platform, with how much is in each. */
     suspend fun sources() = assets.sources()
+
+    /**
+     * What the phone can let go of (stratus-app#270), proved against the
+     * server now; null with no backup on or no connection to ask. What is
+     * still queued is left out, since its bytes may not all be there yet.
+     */
+    suspend fun freeable(checked: (done: Long, of: Long) -> Unit = { _, _ -> }): Freeable? {
+        val instance = enabled() ?: return null
+        val connection = connections.to(instance) ?: return null
+        val queued = database.pending().all(Origin.Library).map { it.localId }.toSet()
+        // Hashing a camera roll is minutes of CPU, and the caller is a screen.
+        return withContext(Dispatchers.Default) {
+            FreeUpSpace(assets, RemoteLayout(instance.backupRoot), connection.dav)
+                .find(instance.sources, queued, checked)
+        }
+    }
 
     /** Whether the photo library can be read at all, which decides what to say. */
     suspend fun access() = assets.access()

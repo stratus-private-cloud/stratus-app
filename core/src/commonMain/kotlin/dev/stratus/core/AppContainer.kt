@@ -16,6 +16,7 @@ import dev.stratus.core.backup.Transport
 import dev.stratus.core.cast.CastController
 import dev.stratus.core.cast.Caster
 import dev.stratus.core.dav.DavClient
+import dev.stratus.core.dav.DavResource
 import dev.stratus.core.documents.DocumentRef
 import dev.stratus.core.documents.DocumentTree
 import dev.stratus.core.files.BrowserController
@@ -32,6 +33,7 @@ import dev.stratus.core.files.SearchController
 import dev.stratus.core.media.Memory
 import dev.stratus.core.media.Thumbnails
 import dev.stratus.core.media.memoryOn
+import dev.stratus.core.media.slideshow
 import dev.stratus.core.server.Server
 import dev.stratus.core.server.ServerStore
 import dev.stratus.core.net.DavProber
@@ -77,6 +79,8 @@ class AppContainer(
      * locations of its own -- Android's Files app does (stratus-app#104).
      */
     serversChanged: suspend () -> Unit = {},
+    /** The folders a share can be sent straight into, whenever they change (stratus-app#269). */
+    private val foldersChanged: suspend (List<String>) -> Unit = {},
     /** See [Backup]'s own parameter: the one thing a platform answers differently. */
     private val transports: (suspend (Connection, Server) -> Transport)? = null,
     private val liveTransfers: (suspend () -> Set<String>)? = null,
@@ -122,9 +126,12 @@ class AppContainer(
 
     val backup: Backup by lazy {
         if (transports == null) {
-            Backup(instances, database, assets, connections, network = network, picked = picked)
+            Backup(instances, database, assets, connections, network = network, picked = picked, foldersChanged = foldersChanged)
         } else {
-            Backup(instances, database, assets, connections, transports, liveTransfers, network, handOverAtMost, picked)
+            Backup(
+                instances, database, assets, connections, transports, liveTransfers, network, handOverAtMost, picked,
+                foldersChanged = foldersChanged,
+            )
         }
     }
 
@@ -144,9 +151,11 @@ class AppContainer(
         /** Starts a pass now, which is the platform's to arrange. */
         backUpNow: () -> Unit = {},
         reportingChanged: (Boolean) -> Unit,
+        /** Moves photographs to the system's trash, asking first; null where nothing can (stratus-app#270). */
+        trash: ((List<String>) -> Unit)? = null,
     ) = SignedInController(
         instances, backup, reporting, ::signOut, ask, AskedOnce(secure, "notifications-asked"),
-        reportingChanged, backUpNow,
+        reportingChanged, backUpNow, trash,
     )
 
     suspend fun current(): Server? = instances.instance()
@@ -165,6 +174,7 @@ class AppContainer(
         database.clear()
         connections.clear()
         links = null
+        foldersChanged(emptyList())
     }
 
     /**
@@ -310,6 +320,13 @@ class AppContainer(
         val instance = instances.instance() ?: return null
         val connection = connections.to(instance) ?: return null
         return memoryOn(connection.dav, year, month, day)
+    }
+
+    /** The screen saver's photographs (stratus-app#271); null signed out or on a server with no timeline. */
+    suspend fun slideshow(seed: Long): List<DavResource>? {
+        val instance = instances.instance() ?: return null
+        val connection = connections.to(instance) ?: return null
+        return slideshow(connection.dav, seed)
     }
 
     /** Finding a file by a word of its name, where the server has the method. */

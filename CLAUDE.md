@@ -299,6 +299,21 @@ a running pass, which would settle again what it walked before the record
 went: `Backup.checkAgain` leaves it to that pass to forget at the top of its
 next round.
 
+**Freeing up space is the one thing that removes from the phone**
+(stratus-app#270), and the three rules stand because it is not a part of the
+backup: nothing deletes on its own, nothing reaches the server, and the
+settled record is not touched. What it offers is decided by `FreeUpSpace`
+**against the server now** and never against `settled`, which only grows and
+so goes on naming a file deleted there since: each month is listed again,
+and a file qualifies only at the same size, under an ETag that is a SHA-256,
+with the phone's bytes hashing to it. A server whose ETag is anything else
+offers nothing. A Live Photo and whatever is still queued are left alone.
+The hash is `Sha256` fed a piece at a time, the same one-file implementation
+the pins use. Android moves what was proved to the system's trash with
+`createTrashRequest`, which asks first and keeps it thirty days; iOS has no
+half yet, since a deletion nobody can test on a device is the last thing to
+ship unproved.
+
 **How far back a pass looks is a bound and never an authority.** `BackupMark`
 remembers how far into the library the last pass got, so a phone with forty
 thousand photographs stops enumerating all of them to find the three that are
@@ -539,6 +554,18 @@ Three surfaces, and no more than three:
    of the next pass -- which opening the app starts. The background
    `URLSession` from inside the extension that the issue sketched was left
    out: a second way out for bytes, in a process nothing here can test.
+
+   **And a share can name its folder after all** (stratus-app#269): the four
+   folders last uploaded into by hand are `RecentFolders`, a table cleared on
+   sign-out, and Android publishes them as sharing shortcuts, the row a chat
+   app fills with conversations. A share through one is `Backup.share` with
+   `into`, honoured only while that folder is still recent, since the
+   system can keep a shortcut longer than this app does. The month's folder
+   never becomes recent: it changes every month and is the default anyway.
+   They are on the launcher icon's menu too, ranked after a Stratus's parts:
+   `setExcludedFromSurfaces` keeps one off it only where the system has
+   AppSearch, and the share sheet never offers one so excluded -- found by
+   the emulator, where it was simply never listed.
 
    **Several can be deleted at once** (stratus-app#210): holding a row or a
    tile ticks it, as in any Android file manager, and the bar becomes the
@@ -922,6 +949,12 @@ no general filesystem to put it in.
 on the `ClipData`, which is what the chooser passes on. It is sharing for any
 server, where a link is sharing for a Stratus. On iOS all three are the one
 share sheet, because that is all the platform has.
+**And the two meet in the sheet** (stratus-app#268): on Android 14 a
+`ChooserAction` beside the apps copies a week's signed link, through
+`CopyLinkReceiver`. `Sharing.linkFor` asks the server while the file
+downloads, so the sheet waits for nothing new, and a file whose link would
+not open gets no button. The week is fixed because there is no dialog to
+choose it in, and the button says so.
 
 **"Which folders" does not survive the crossing to iOS.** Android has folders and
 `DCIM` is one of them. iOS has a photo library with albums, no directories, and
@@ -1413,6 +1446,18 @@ what redraws the state. **A fetch that failed waits an hour before it is
 asked for again.** WorkManager switches its own receivers on and off, the
 launcher answers that package change with an update, and so a failure
 retried on every update would loop.
+
+## The screen saver (stratus-app#271)
+
+**`StratusDream` is a `DreamService`** showing what `slideshow` picks in
+common code: the newest two hundred pictures of `photos/`, listed a month at
+a time back from now and stopping once there are enough, then shuffled by a
+seed. Each is `Thumbnails.of` at the screen's longer side, so it is the
+server's JPEG and a Stratus's alone, and the next is fetched while the current
+one shows. Views rather than Compose, two `ImageView`s crossfading, because a
+dream is a window with no activity behind it. What starts it is the system,
+so the end-to-end suite proves the slides and their pictures and leaves the
+dream itself to stratus-app#117.
 
 ## The launcher icon's menu
 

@@ -3,6 +3,7 @@ package dev.stratus.app.e2e
 import android.Manifest
 import android.content.ContentValues
 import android.net.Uri
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
@@ -157,6 +158,14 @@ object Phone {
             null,
         )
         return uri
+    }
+
+    /** Whether [uri] is in the system's trash (stratus-app#270). */
+    fun trashed(uri: Uri): Boolean {
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+        return context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), args, null)?.use {
+            it.moveToFirst() && it.getInt(0) == 1
+        } ?: false
     }
 
     /**

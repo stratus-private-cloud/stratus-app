@@ -31,6 +31,14 @@ class Sha256Test {
     }
 
     @Test
+    fun fedInPiecesItIsTheSameDigest() {
+        val bytes = ByteArray(1_000) { (it * 31).toByte() }
+        val pieces = Sha256()
+        bytes.toList().chunked(7).forEach { pieces.update(it.toByteArray()) }
+        assertEquals(sha256(bytes).toList(), pieces.digest().toList())
+    }
+
+    @Test
     fun printsAFingerprintTheWayEveryToolPrintsOne() {
         assertEquals("E3:B0:C4", hexPairs(sha256(ByteArray(0))).take(8))
     }

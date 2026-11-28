@@ -96,6 +96,8 @@ fun App(
     onBackUpNow: (() -> Unit)? = null,
     /** Asks the system for these permissions, in one request; null where nothing can ask yet. */
     onAsk: ((Set<Ask>) -> Unit)? = null,
+    /** Moves these photographs to the system's trash, asking first; null where nothing can (stratus-app#270). */
+    onTrash: ((List<String>) -> Unit)? = null,
     shortcuts: Shortcuts = Shortcuts(),
     /**
      * Opens the system's picker to upload into this folder, which only the
@@ -140,6 +142,7 @@ fun App(
                     back = back,
                     onBackUpNow = onBackUpNow,
                     onAsk = onAsk,
+                    onTrash = onTrash,
                     shortcuts = shortcuts,
                     onUpload = onUpload,
                     baseUrl = current.baseUrl,
@@ -173,6 +176,7 @@ private fun SignedIn(
     back: BackRequests,
     onBackUpNow: (() -> Unit)?,
     onAsk: ((Set<Ask>) -> Unit)?,
+    onTrash: ((List<String>) -> Unit)?,
     shortcuts: Shortcuts,
     onUpload: ((String) -> Unit)?,
     baseUrl: String,
@@ -182,9 +186,12 @@ private fun SignedIn(
     // The main thread, for the reason the other one says.
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val signedIn = remember {
-        container.signedIn(onAsk, backUpNow = { onBackUpNow?.invoke() }) { on ->
-            if (on) CrashReports.start() else CrashReports.stop()
-        }
+        container.signedIn(
+            onAsk,
+            backUpNow = { onBackUpNow?.invoke() },
+            reportingChanged = { on -> if (on) CrashReports.start() else CrashReports.stop() },
+            trash = onTrash,
+        )
     }
     val state by signedIn.state.collectAsState()
     // A stack and not a current screen, because the same screen is now reached
@@ -341,6 +348,10 @@ private fun SignedIn(
             onOnlyOnWifi = { only -> scope.launch { signedIn.setOnlyOnWifi(only) } },
             onBackUpNow = onBackUpNow,
             onCheckAgain = { scope.launch { signedIn.checkEverythingAgain() } },
+            freeing = state.freeing,
+            onFreeUp = if (signedIn.canFreeUpSpace) { { scope.launch { signedIn.findFreeable() } } } else null,
+            onTrash = signedIn::trashFound,
+            onDismissFreeing = signedIn::dismissFreeing,
             onClose = { leave() },
         )
 

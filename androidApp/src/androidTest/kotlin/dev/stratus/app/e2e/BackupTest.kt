@@ -4,9 +4,12 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import androidx.work.WorkManager
 import dev.stratus.core.backup.BackupWorker
 import org.junit.Test
+import java.util.regex.Pattern
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -74,6 +77,29 @@ class BackupTest : E2E() {
 
         val (_, size) = waitForTheServer("$unique.jpg")
         assertEquals(bytes.size.toLong(), size)
+    }
+
+    /**
+     * stratus-app#270: once the server holds a photograph byte for byte, the
+     * Backup screen offers to free the space and the system's trash takes it.
+     * The system may ask first, and is answered yes when it does.
+     */
+    @Test
+    fun aPhotographTheServerHoldsCanGoToThePhonesTrash() {
+        val bytes = Random.nextBytes(32_000)
+        val uri = Phone.photograph("$unique.jpg", unique, bytes)
+        Phone.grantPhotos()
+        signedIn()
+        turnBackupOn()
+        openBackupAndRun()
+        waitForTheServer("$unique.jpg")
+
+        tap("Free up space")
+        see("Free up space?", timeoutMs = 60_000)
+        tap("Move to trash")
+        Phone.device.wait(Until.findObject(By.text(Pattern.compile("(?i)allow|move to trash"))), 5_000)?.click()
+
+        ui.waitUntil(15_000) { Phone.trashed(uri) }
     }
 
     /**

@@ -90,6 +90,14 @@ background pass: the share sheet runs in a process of its own that can only
 leave the file for the app, and the App Group that carries it needs a signed
 build, so none of it has run on a phone yet.
 
+**On Android 11 and later the sheet also offers your recent folders**: the last
+four you put something into by hand, by Upload or through one of these, appear
+in the row of suggestions at the top of the sheet, as a chat app's recent
+conversations do, and a share sent there lands in that folder instead. Android
+decides how many suggestions it shows and in what order, mixed with every other
+app's. They are on the icon's long-press menu too, after Files, Photos, Music
+and Videos. Signing out withdraws them.
+
 ## Platform reality
 
 Worth knowing before judging the app for it:
@@ -129,9 +137,16 @@ Worth knowing before judging the app for it:
   Stratus's `photos/` timeline and its thumbnail, fetched once a day. Any
   other server gets the state alone, and so does a library with nothing from
   this month in the last ten years.
+- **A screen saver of the library**, on Android: choose *Stratus photographs*
+  in the system's screen saver settings and a phone or tablet on its charger
+  shows the newest 200 photographs of a Stratus's timeline in a shuffled order,
+  ten seconds each, with the date each was taken. What it shows is the
+  server's picture of each, at the screen's width. Against any other server
+  there is no timeline, and it says so.
 - **A backup only ever adds.** Deleting a photograph on the phone does not
   delete it on the server, and deleting a file on the server does not delete it
-  on the phone — nothing in the app has a way to remove either. A file you
+  on the phone — the only way to remove one from the phone is the next point,
+and only when you ask. A file you
   delete on the server also stays deleted: the next pass will not put it back.
   The one exception is reinstalling the app, which throws away what it knew; it
   then asks the server what it already holds rather than re-uploading
@@ -141,6 +156,14 @@ Worth knowing before judging the app for it:
   sends whatever is missing there — the way back for a photograph deleted on
   the server by mistake, and it asks first, since that includes the ones
   deleted on purpose.
+- **Free up space, on Android 11 and later, when you ask.** The Backup screen
+  checks which photographs and videos the server holds right now, byte for
+  byte: each is hashed on the phone and compared with the server's ETag, which
+  a Stratus makes a SHA-256 of what it stored. Those, and only those, can be
+  moved to the phone's trash, where they stay for 30 days, after Android asks
+  you. Nothing goes automatically, and nothing is deleted on the server. A
+  server whose ETag is not a SHA-256 cannot prove it holds a file, so against
+  one nothing is offered. Hashing a large library takes a while.
 - **A certificate nothing vouches for is a question, on both platforms.** Most
   self-hosted servers present one, so the app shows you its fingerprint and
   asks — once, for that address. What it will not do is accept it quietly:
@@ -419,7 +442,9 @@ and renaming a shared file breaks its link.
 the file is downloaded and handed to whatever takes one -- a chat, an email,
 Nearby Share -- through Android's share sheet or iOS's. It is the file and not
 a link, so the person at the other end needs nothing, and a large video is
-downloaded to the phone before it can go anywhere.
+downloaded to the phone before it can go anywhere. On Android 14 and later,
+where the file could be shared as a link, the sheet also has **Copy link ·
+1 week**, which puts a week's link to it on the clipboard.
 
 ## Calendars and contacts
 

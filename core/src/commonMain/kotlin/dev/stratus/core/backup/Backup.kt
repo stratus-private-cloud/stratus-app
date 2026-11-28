@@ -7,6 +7,7 @@ import dev.stratus.core.dav.DavError
 import io.ktor.client.HttpClient
 import io.ktor.util.date.getTimeMillis
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -417,6 +418,22 @@ class Backup(
 
     /** What there is to choose from on this platform, with how much is in each. */
     suspend fun sources() = assets.sources()
+
+    /**
+     * What the phone can let go of (stratus-app#270), proved against the
+     * server now; null with no backup on or no connection to ask. What is
+     * still queued is left out, since its bytes may not all be there yet.
+     */
+    suspend fun freeable(checked: (done: Long, of: Long) -> Unit = { _, _ -> }): Freeable? {
+        val instance = enabled() ?: return null
+        val connection = connections.to(instance) ?: return null
+        val queued = database.pending().all(Origin.Library).map { it.localId }.toSet()
+        // Hashing a camera roll is minutes of CPU, and the caller is a screen.
+        return withContext(Dispatchers.Default) {
+            FreeUpSpace(assets, RemoteLayout(instance.backupRoot), connection.dav)
+                .find(instance.sources, queued, checked)
+        }
+    }
 
     /** Whether the photo library can be read at all, which decides what to say. */
     suspend fun access() = assets.access()

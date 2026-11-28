@@ -2,12 +2,14 @@ package dev.stratus.core.session
 
 import dev.stratus.core.backup.Backup
 import dev.stratus.core.backup.BackupState
+import dev.stratus.core.backup.Freeable
 import dev.stratus.core.backup.MediaAccess
 import dev.stratus.core.backup.MediaSource
 import dev.stratus.core.backup.PendingUpload
 import dev.stratus.core.server.Server
 import dev.stratus.core.server.ServerStore
 import dev.stratus.core.store.ReportingConsent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +27,21 @@ data class SignedInState(
     val access: MediaAccess = MediaAccess.None,
     val folders: List<MediaSource> = emptyList(),
     val reporting: Boolean = false,
+    val freeing: Freeing = Freeing.Idle,
 )
+
+/** Where freeing up space has got to (stratus-app#270). */
+sealed interface Freeing {
+    data object Idle : Freeing
+
+    /** Hashing what the server holds, [done] bytes of [of]. */
+    data class Checking(val done: Long, val of: Long) : Freeing
+
+    data class Found(val freeable: Freeable) : Freeing
+
+    /** The server could not be asked, which proves nothing either way. */
+    data object Failed : Freeing
+}
 
 /**
  * Everything the signed-in screens decide, where a test can reach it.
@@ -51,7 +67,12 @@ class SignedInController(
     private val reportingChanged: (Boolean) -> Unit,
     /** Starts a pass now. The platform arranges one; this decides when to ask. */
     private val backUpNow: () -> Unit = {},
+    /** Asks the system to move these to its trash, or null where nothing can (stratus-app#270). */
+    private val trash: ((List<String>) -> Unit)? = null,
 ) {
+    /** Whether this phone can free up space at all. */
+    val canFreeUpSpace: Boolean get() = trash != null
+
     private val mutable = MutableStateFlow(SignedInState())
     val state: StateFlow<SignedInState> = mutable.asStateFlow()
 
@@ -138,6 +159,33 @@ class SignedInController(
         backUpNow()
         refresh()
     }
+
+    /**
+     * Finds what the server holds byte for byte. Outside [turns]: it takes
+     * minutes, and the poll must go on meanwhile.
+     */
+    suspend fun findFreeable() {
+        mutable.update { it.copy(freeing = Freeing.Checking(0, 0)) }
+        val found = try {
+            backup.freeable { done, of -> mutable.update { it.copy(freeing = Freeing.Checking(done, of)) } }
+        } catch (e: CancellationException) {
+            mutable.update { it.copy(freeing = Freeing.Idle) }
+            throw e
+        } catch (_: Exception) {
+            mutable.update { it.copy(freeing = Freeing.Failed) }
+            return
+        }
+        mutable.update { it.copy(freeing = if (found == null) Freeing.Failed else Freeing.Found(found)) }
+    }
+
+    /** What was found, handed to the system, which asks before it moves anything. */
+    fun trashFound() {
+        val found = (mutable.value.freeing as? Freeing.Found)?.freeable ?: return
+        mutable.update { it.copy(freeing = Freeing.Idle) }
+        if (found.localIds.isNotEmpty()) trash?.invoke(found.localIds)
+    }
+
+    fun dismissFreeing() = mutable.update { it.copy(freeing = Freeing.Idle) }
 
     suspend fun signOut() {
         turns.withLock { signOut.invoke() }

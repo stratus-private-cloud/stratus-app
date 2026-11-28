@@ -2,6 +2,7 @@ package dev.stratus.app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -10,11 +11,13 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dev.stratus.core.appContainer
@@ -25,7 +28,9 @@ import dev.stratus.core.session.Ask
 import dev.stratus.ui.App
 import dev.stratus.ui.BackRequests
 import dev.stratus.ui.Shortcuts
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -77,6 +82,50 @@ class MainActivity : ComponentActivity() {
             val files = AndroidPickedFiles(applicationContext).describe(uris)
             appContainer(applicationContext).backup.uploadByHand(folder, files)
             BackupWorker.now(applicationContext)
+        }
+    }
+
+    // The system's own question before photographs go to its trash
+    // (stratus-app#270); whatever is answered, the backup screen reads the
+    // library again when the app comes back to the front.
+    private val askToTrash = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+
+    private fun trash(localIds: List<String>) {
+        if (Build.VERSION.SDK_INT < 30) return
+        lifecycleScope.launch {
+            val uris = withContext(Dispatchers.IO) { mediaUris(localIds) }
+            if (uris.isEmpty()) return@launch
+            val request = MediaStore.createTrashRequest(contentResolver, uris, true)
+            askToTrash.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        }
+    }
+
+    /**
+     * The library's ids as the collection each is in: the system refuses a
+     * trash request for a `Files` URI, which is the one the backup reads by.
+     */
+    private fun mediaUris(localIds: List<String>): List<Uri> {
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+        return localIds.mapNotNull { it.toLongOrNull() }.chunked(500).flatMap { ids ->
+            val found = mutableListOf<Uri>()
+            contentResolver.query(
+                files,
+                arrayOf(MediaStore.Files.FileColumns._ID, type),
+                "${MediaStore.Files.FileColumns._ID} IN (${ids.joinToString(",")})",
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val collection = when (cursor.getInt(1)) {
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        else -> continue
+                    }
+                    found += ContentUris.withAppendedId(collection, cursor.getLong(0))
+                }
+            }
+            found
         }
     }
 
@@ -134,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 back,
                 onBackUpNow = { BackupWorker.now(applicationContext) },
                 onAsk = { asks -> askFor.launch(permissionsFor(asks)) },
+                onTrash = if (Build.VERSION.SDK_INT >= 30) ::trash else null,
                 shortcuts = shortcuts,
                 onUpload = { folder ->
                     uploadInto = folder

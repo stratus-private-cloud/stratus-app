@@ -139,7 +139,8 @@ Worth knowing before judging the app for it:
   this month in the last ten years.
 - **A backup only ever adds.** Deleting a photograph on the phone does not
   delete it on the server, and deleting a file on the server does not delete it
-  on the phone — nothing in the app has a way to remove either. A file you
+  on the phone — the only way to remove one from the phone is the next point,
+and only when you ask. A file you
   delete on the server also stays deleted: the next pass will not put it back.
   The one exception is reinstalling the app, which throws away what it knew; it
   then asks the server what it already holds rather than re-uploading
@@ -149,6 +150,14 @@ Worth knowing before judging the app for it:
   sends whatever is missing there — the way back for a photograph deleted on
   the server by mistake, and it asks first, since that includes the ones
   deleted on purpose.
+- **Free up space, on Android 11 and later, when you ask.** The Backup screen
+  checks which photographs and videos the server holds right now, byte for
+  byte: each is hashed on the phone and compared with the server's ETag, which
+  a Stratus makes a SHA-256 of what it stored. Those, and only those, can be
+  moved to the phone's trash, where they stay for 30 days, after Android asks
+  you. Nothing goes automatically, and nothing is deleted on the server. A
+  server whose ETag is not a SHA-256 cannot prove it holds a file, so against
+  one nothing is offered. Hashing a large library takes a while.
 - **A certificate nothing vouches for is a question, on both platforms.** Most
   self-hosted servers present one, so the app shows you its fingerprint and
   asks — once, for that address. What it will not do is accept it quietly:

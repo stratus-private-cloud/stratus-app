@@ -1419,11 +1419,15 @@ Details, which both have.
 strip's answer cut to a tile's subtitle, and a tap that starts a pass through
 the same `BackupWorker.now` the button does. What it says and what a tap does
 are `backupTile` in common code, with tests; the service holds the tile.
+**It shows on whenever the backup is set up**, idle or not, and off only
+where a tap opens the app: it was lit only during a pass at first, and a tile
+that is off reads as a backup that is off. A tap is not a toggle, because off
+would mean forgetting the albums chosen.
 
 Three things in it are the platform's. **The status is asked again every two
 seconds while the shade is open and never otherwise**, since it is a query and
 not a flow, and a tile nobody is looking at needs none. **A tap is shown as
-starting for a few seconds** whatever the status says, because WorkManager has
+starting for a few seconds** until the status says a pass is running, because WorkManager has
 not begun the pass yet and the journal still says what it said before. And
 **no tile is ever unavailable**: Android sends no click to one, and the ones
 that would be -- no server, no photo access, files that will not upload -- are

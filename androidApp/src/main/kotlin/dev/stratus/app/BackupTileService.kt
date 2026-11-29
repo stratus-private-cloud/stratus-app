@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import dev.stratus.core.appContainer
+import dev.stratus.core.backup.BackupState
 import dev.stratus.core.backup.BackupTile
 import dev.stratus.core.backup.BackupWorker
 import dev.stratus.core.backup.backupTile
@@ -61,12 +62,12 @@ class BackupTileService : TileService() {
 
     private suspend fun refresh() {
         val backup = appContainer(applicationContext).backup
-        val tile = backupTile(backup.enabled()?.let { backup.status.of() })
+        val state = backup.enabled()?.let { backup.status.of() }
         // WorkManager takes a moment to start the pass a tap asked for, and
         // until it does the status still says what it said before the tap.
         val starting = SystemClock.elapsedRealtime() - tappedAt < GRACE_MS
-        if (starting && tile.look != BackupTile.Look.Active) return
-        show(tile)
+        if (starting && state !is BackupState.Working) return
+        show(backupTile(state))
     }
 
     private fun show(tile: BackupTile) {

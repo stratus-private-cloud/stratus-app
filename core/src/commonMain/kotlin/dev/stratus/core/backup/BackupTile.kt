@@ -8,8 +8,10 @@ package dev.stratus.core.backup
  * useful pass opens the app instead, where the reason can be read.
  */
 data class BackupTile(val subtitle: String, val look: Look, val tap: Tap) {
-    // No unavailable look: Android sends no click to an unavailable tile, and
-    // the tiles that would be one are the ones whose tap has to open the app.
+    // Active is "the backup is on", as any tile's on means: one lit only
+    // while a pass ran read as off with the backup set up. No unavailable
+    // look: Android sends no click to one, and the tiles that would be one
+    // are the ones whose tap has to open the app.
     enum class Look { Active, Inactive }
     enum class Tap { BackUpNow, OpenTheApp }
 }
@@ -18,9 +20,9 @@ data class BackupTile(val subtitle: String, val look: Look, val tap: Tap) {
 fun backupTile(state: BackupState?): BackupTile = when (state) {
     null -> BackupTile("Not set up", BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
 
-    BackupState.NeverRun -> BackupTile("Not run yet", BackupTile.Look.Inactive, BackupTile.Tap.BackUpNow)
+    BackupState.NeverRun -> BackupTile("Not run yet", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
-    is BackupState.Idle -> BackupTile("Up to date", BackupTile.Look.Inactive, BackupTile.Tap.BackUpNow)
+    is BackupState.Idle -> BackupTile("Up to date", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
     is BackupState.Working -> BackupTile("${state.left} to go", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
@@ -30,7 +32,7 @@ fun backupTile(state: BackupState?): BackupTile = when (state) {
             WaitingReason.InTheSystemsHands -> "${state.left} sending"
             WaitingReason.ForARetry, WaitingReason.ForTheNextPass -> "${state.left} waiting"
         },
-        BackupTile.Look.Inactive,
+        BackupTile.Look.Active,
         BackupTile.Tap.BackUpNow,
     )
 

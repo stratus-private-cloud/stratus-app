@@ -14,10 +14,11 @@ class BackupTileTest {
     }
 
     @Test
-    fun aPassUnderWayIsTheOnlyActiveLook() {
+    fun aBackupThatIsSetUpIsOnWhetherOrNotAPassIsRunning() {
         assertEquals(BackupTile("12 to go", BackupTile.Look.Active, BackupTile.Tap.BackUpNow), backupTile(BackupState.Working(12, "a.jpg")))
-        assertEquals(BackupTile.Look.Inactive, backupTile(BackupState.Idle(0, 3)).look)
-        assertEquals(BackupTile.Look.Inactive, backupTile(BackupState.NeverRun).look)
+        assertEquals(BackupTile("Up to date", BackupTile.Look.Active, BackupTile.Tap.BackUpNow), backupTile(BackupState.Idle(0, 3)))
+        assertEquals(BackupTile.Look.Active, backupTile(BackupState.NeverRun).look)
+        assertEquals(BackupTile.Look.Active, backupTile(BackupState.Waiting(WaitingReason.ForWifi, 4, 1L, null, 0)).look)
     }
 
     @Test

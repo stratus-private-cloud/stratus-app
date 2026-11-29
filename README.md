@@ -127,10 +127,11 @@ Worth knowing before judging the app for it:
   going quiet. Turning it off starts a pass there and then instead of waiting
   for the next window.
 - **On Android the backup is also a Quick Settings tile.** Add **Stratus
-  backup** by editing the notification shade's tiles: it says what the backup
-  strip says, and tapping it starts a pass -- or opens the app, where what
-  needs you can be read, when there is no server, no photo access or files
-  that will not upload.
+  backup** by editing the notification shade's tiles: it is on while the
+  backup is set up, says what the backup strip says, and tapping it starts a
+  pass rather than turning anything off -- or opens the app, where what needs
+  you can be read, when there is no server, no photo access or files that will
+  not upload, which are also when it shows off.
 - **And a home screen widget.** It shows the backup's state over a photograph
   from an earlier year: one taken on this day if there is one, otherwise one
   from this month. Tapping it opens the app. The photograph comes from a

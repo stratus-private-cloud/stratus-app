@@ -10,12 +10,24 @@ package dev.stratus.core.crypto
  */
 fun sha256(input: ByteArray): ByteArray = Sha256().apply { update(input) }.digest()
 
+interface Digest {
+    fun update(bytes: ByteArray, offset: Int = 0, count: Int = bytes.size - offset)
+    fun digest(): ByteArray
+}
+
+/**
+ * SHA-256 for hashing a camera roll: the platform's where there is one, since
+ * Android's runs on the CPU's SHA instructions and this file's does not, and
+ * gigabytes are where that shows.
+ */
+internal expect fun fastSha256(): Digest
+
 /**
  * The same digest fed a piece at a time, for a file too large to be one
  * array: a camera roll's video, checked against the server before the phone
  * lets go of it (stratus-app#270).
  */
-class Sha256 {
+class Sha256 : Digest {
     private val h = intArrayOf(
         0x6a09e667, -0x4498517b, 0x3c6ef372, -0x5ab00ac6,
         0x510e527f, -0x64fa9774, 0x1f83d9ab, 0x5be0cd19,
@@ -25,7 +37,7 @@ class Sha256 {
     private var length = 0L
     private val w = IntArray(64)
 
-    fun update(bytes: ByteArray, offset: Int = 0, count: Int = bytes.size - offset) {
+    override fun update(bytes: ByteArray, offset: Int, count: Int) {
         var at = offset
         val end = offset + count
         length += count
@@ -42,7 +54,7 @@ class Sha256 {
     }
 
     /** The message, a one bit, zeroes, and the length in bits as 64 bits big-endian. */
-    fun digest(): ByteArray {
+    override fun digest(): ByteArray {
         val bits = length * 8
         val tail = ByteArray(if (filled < 56) 64 - filled else 128 - filled)
         tail[0] = 0x80.toByte()

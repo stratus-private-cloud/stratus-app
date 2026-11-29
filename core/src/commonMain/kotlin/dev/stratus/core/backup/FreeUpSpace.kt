@@ -1,6 +1,6 @@
 package dev.stratus.core.backup
 
-import dev.stratus.core.crypto.Sha256
+import dev.stratus.core.crypto.fastSha256
 import dev.stratus.core.dav.DavClient
 import dev.stratus.core.dav.DavError
 import kotlinx.io.Buffer
@@ -74,7 +74,7 @@ class FreeUpSpace(
     }
 
     private fun hashOf(source: RawSource, read: (Long) -> Unit): String {
-        val sha = Sha256()
+        val sha = fastSha256()
         val buffer = Buffer()
         var total = 0L
         while (true) {

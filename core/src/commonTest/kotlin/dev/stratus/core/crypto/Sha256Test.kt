@@ -39,6 +39,19 @@ class Sha256Test {
     }
 
     @Test
+    fun thePlatformsDigestIsTheSameDigest() {
+        val bytes = ByteArray(300_000) { (it * 31).toByte() }
+        val fast = fastSha256()
+        var at = 0
+        while (at < bytes.size) {
+            val n = minOf(65_537, bytes.size - at)
+            fast.update(bytes, at, n)
+            at += n
+        }
+        assertEquals(sha256(bytes).toList(), fast.digest().toList())
+    }
+
+    @Test
     fun printsAFingerprintTheWayEveryToolPrintsOne() {
         assertEquals("E3:B0:C4", hexPairs(sha256(ByteArray(0))).take(8))
     }

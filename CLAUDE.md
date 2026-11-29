@@ -308,8 +308,10 @@ so goes on naming a file deleted there since: each month is listed again,
 and a file qualifies only at the same size, under an ETag that is a SHA-256,
 with the phone's bytes hashing to it. A server whose ETag is anything else
 offers nothing. A Live Photo and whatever is still queued are left alone.
-The hash is `Sha256` fed a piece at a time, the same one-file implementation
-the pins use. Android moves what was proved to the system's trash with
+The hash is `fastSha256`, fed a piece at a time: the platform's
+`MessageDigest` on Android, which runs on the CPU's SHA instructions and was
+eight times the speed of the one-file `Sha256` the pins use, measured on the
+JVM; iOS, which frees nothing yet, gets that one. Android moves what was proved to the system's trash with
 `createTrashRequest`, which asks first and keeps it thirty days; iOS has no
 half yet, since a deletion nobody can test on a device is the last thing to
 ship unproved.

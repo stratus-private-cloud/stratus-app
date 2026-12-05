@@ -109,6 +109,10 @@ Worth knowing before judging the app for it:
 - **Android needs to survive the manufacturer.** Scheduled work plus a
   foreground service is the reliable shape; battery managers on some OEMs will
   still interfere.
+- **A new Android phone starts signed out.** The app keeps itself out of
+  Android's backup and out of a phone-to-phone transfer, so nothing it knew
+  arrives on the new one. Sign in again and it reads the server to learn what
+  is already there, rather than uploading the camera roll a second time.
 - **Originals are uploaded as they are**, including HEIC and Live Photos. A
   backup that transcodes is not a backup. On Android that includes **where a
   photograph was taken**: Android strips the location from every photograph it

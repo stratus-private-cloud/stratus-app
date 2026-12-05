@@ -1390,6 +1390,15 @@ authentication, because uploads run while the phone is locked on a charger
 overnight and the stricter settings would make the credentials unreadable exactly
 then -- a backup that silently stops at night and gives no hint why.
 
+**Nothing of the app's is backed up or transferred on Android**
+(stratus-app#284): `allowBackup` is off and the data extraction rules exclude
+every domain, device transfer included. The credentials could never make the
+trip, and `backup.db` arriving without them is a settled record with no server
+attached -- signed in to a different one, it would hold back photographs that
+server has never seen. A new phone starts from nothing and the walk rebuilds
+the record. If a sign-in is ever carried across it is on purpose, through
+Block Store (stratus-app#283).
+
 Worth being exact about the Android half, since the shape invites a wrong
 assumption: the Keystore holds *keys*, not arbitrary secrets. There is no
 equivalent of a Keychain generic-password item, so every implementation of this

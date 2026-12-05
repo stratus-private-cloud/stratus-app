@@ -17,6 +17,8 @@
 
     <application
         android:name=".StratusApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="Stratus"
         android:networkSecurityConfig="@xml/network_security_config"

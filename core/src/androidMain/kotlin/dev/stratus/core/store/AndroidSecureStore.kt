@@ -42,9 +42,10 @@ class AndroidSecureStore(context: Context) : SecureStore {
         try {
             preferences.getString(key, null)?.let(::decrypt)
         } catch (_: GeneralSecurityException) {
-            // Restoring app data onto a new phone brings this file but not the
-            // Keystore key, so none of it can be read. That is "you are signed
-            // out", which is a state, rather than a crash on first launch.
+            // A file without its Keystore key: the app opts out of backup and
+            // transfer (stratus-app#284), but a phone restored from one made
+            // before that still brings this. That is "you are signed out",
+            // which is a state, rather than a crash on first launch.
             preferences.edit().clear().apply()
             null
         }

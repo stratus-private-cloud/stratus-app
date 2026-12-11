@@ -590,8 +590,9 @@ It builds a release AAB, signs it with the upload key, attaches it to the run
 and sends it to the testing track chosen when it is run -- internal, closed or
 open -- internal by default (stratus-app#92, #204). Closed and open are
 reviewed by Google, so a release there is live once the review passes rather
-than at once, and the track has to have been set up in the Console first. Release notes, if
-any, are added in the Play Console afterwards. The version code is the run number and the version name is
+than at once, and the track has to have been set up in the Console first. Its release notes
+are the subjects of the commits since the last successful run, cut to the 500
+characters Play takes, in en-US. The version code is the run number and the version name is
 `0.1.<run number>`, so every run can be uploaded once and only once.
 
 The upload key is a repository secret, `STRATUS_UPLOAD_KEYSTORE_BASE64`, with

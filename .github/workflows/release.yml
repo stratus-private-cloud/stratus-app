@@ -17,6 +17,8 @@ concurrency:
 
 permissions:
   contents: read
+  # To find the commit the last release was made from.
+  actions: read
 
 jobs:
   bundle:
@@ -30,6 +32,18 @@ jobs:
       STRATUS_VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Since the last run that succeeded, which is the last thing Play was
+      # given; a first release has nothing to compare with and goes without.
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since="$(gh run list --workflow release.yml --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+          if [ -n "$since" ]; then scripts/release-notes.sh "$since" > notes.txt; else : > notes.txt; fi
+          cat notes.txt
 
       - uses: docker/setup-buildx-action@v4.4.0
 
@@ -68,7 +82,7 @@ jobs:
           if-no-files-found: error
 
       - name: Send it to the ${{ inputs.track }} track
-        run: scripts/play-upload.sh "stratus-$STRATUS_VERSION.aab" "$STRATUS_VERSION" "$TRACK"
+        run: RELEASE_NOTES="$(cat notes.txt)" scripts/play-upload.sh "stratus-$STRATUS_VERSION.aab" "$STRATUS_VERSION" "$TRACK"
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           TRACK: ${{ inputs.track }}

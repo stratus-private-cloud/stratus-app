@@ -4,7 +4,8 @@
 # third-party action here would be code nobody reviewed holding a key that can
 # publish the app.
 #
-#   PLAY_SERVICE_ACCOUNT_JSON='<key>' scripts/play-upload.sh app.aab 0.1.7 [internal|closed|open]
+#   PLAY_SERVICE_ACCOUNT_JSON='<key>' [RELEASE_NOTES='<text>'] \
+#     scripts/play-upload.sh app.aab 0.1.7 [internal|closed|open]
 set -eu
 
 AAB="$1"
@@ -57,8 +58,11 @@ edit="$(jq -r .id "$WORK/out")"
 call -X POST -H 'Content-Type: application/octet-stream' \
   --data-binary @"$AAB" "$UPLOAD/edits/$edit/bundles?uploadType=media"
 code="$(jq -r .versionCode "$WORK/out")"
-jq -cn --arg track "$TRACK" --arg code "$code" --arg name "$NAME" \
-  '{track: $track, releases: [{name: $name, versionCodes: [$code], status: "completed"}]}' > "$WORK/track.json"
+# Play refuses notes in a language the listing does not have; en-US is assumed
+# to be its default.
+jq -cn --arg track "$TRACK" --arg code "$code" --arg name "$NAME" --arg notes "${RELEASE_NOTES:-}" \
+  '{track: $track, releases: [{name: $name, versionCodes: [$code], status: "completed"}
+    + (if $notes == "" then {} else {releaseNotes: [{language: "en-US", text: $notes}]} end)]}' > "$WORK/track.json"
 call -X PUT -H 'Content-Type: application/json' --data @"$WORK/track.json" "$API/edits/$edit/tracks/$TRACK"
 call -X POST "$API/edits/$edit:commit"
 

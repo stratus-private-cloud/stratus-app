@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.signin.PlaintextReason
 import dev.stratus.core.signin.Question
@@ -49,6 +50,7 @@ fun SignInScreen(
     var address by remember(initial) { mutableStateOf(initial?.address ?: "") }
     var username by remember(initial) { mutableStateOf(initial?.username ?: "") }
     var password by remember(initial) { mutableStateOf(initial?.password ?: "") }
+    var shown by remember { mutableStateOf(false) }
     val busy = state is SignInState.Probing
     val uris = LocalUriHandler.current
 
@@ -106,7 +108,12 @@ fun SignInScreen(
             value = password,
             onValueChange = { password = it },
             label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { shown = !shown }, enabled = !busy) {
+                    Text(if (shown) "Hide" else "Show")
+                }
+            },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),

@@ -1561,7 +1561,12 @@ raises it plus a tag `v<versionName>` (#288). It was the workflow's run number
 until F-Droid, which builds a tag with no workflow around it and has to arrive
 at the same version; the workflow now refuses a commit that is not that tag,
 so the two stores cannot carry different apps under one number. The first
-tagged one is 21, above the twenty run numbers Play had seen. The workflow fails if the bundle is not
+tagged one is 21, above the twenty run numbers Play had seen. **Its release
+notes are one file per version code** under `fastlane/metadata`, read by
+F-Droid and sent to Play, where they used to be made in the workflow from
+commit subjects nobody had read; `scripts/changelog.sh` checks the file is
+there and fits in 500 characters, in CI as well, because the workflow would
+say so only after the tag. The workflow fails if the bundle is not
 signed by the upload key: without the secrets Gradle builds it unsigned rather
 than failing, and Play would only say so after a manual upload.
 

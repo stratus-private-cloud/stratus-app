@@ -24,6 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # Here rather than in the release workflow alone, which is run by hand
+      # and would say so only once the version was tagged.
+      - name: Check the version has release notes that fit
+        run: scripts/changelog.sh
+
       - uses: actions/cache@v6.1.0
         with:
           path: .cache/gradle

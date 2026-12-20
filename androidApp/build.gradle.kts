@@ -1,5 +1,6 @@
 // `java` inside an `android` block is Gradle's own extension, not the package.
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -26,10 +27,11 @@ private val keystorePassword = providers.environmentVariable("STRATUS_KEYSTORE_P
 private val uploadKeystoreBase64 = providers.environmentVariable("STRATUS_UPLOAD_KEYSTORE_BASE64")
 private val uploadKeystorePassword = providers.environmentVariable("STRATUS_UPLOAD_KEYSTORE_PASSWORD")
 
-// Play refuses a versionCode it has seen, so the release workflow hands in its
-// run number; anything else builds as 1.
-private val releaseVersionCode = providers.environmentVariable("STRATUS_VERSION_CODE")
-private val releaseVersionName = providers.environmentVariable("STRATUS_VERSION")
+// From a file and not from the environment: F-Droid builds a tag with no
+// workflow around it, and has to arrive at the version Play was sent.
+private val version = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
 
 android {
     namespace = "dev.stratus.app"
@@ -39,14 +41,21 @@ android {
         applicationId = "dev.stratus.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = releaseVersionCode.orNull?.toInt() ?: 1
-        versionName = releaseVersionName.orNull ?: "0.1.0"
+        versionCode = version.getProperty("versionCode").toInt()
+        versionName = version.getProperty("versionName")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Every test starts from an app that has never run: no instance, no
         // cache, no permission. `pm clear` would kill the process the test runs
         // in, so the orchestrator does it between tests instead.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
+    }
+
+    // AGP's list of dependencies is encrypted with a key of Google's, so nobody
+    // else can read it, and F-Droid refuses an APK that carries one. The
+    // bundle Play is sent keeps its own.
+    dependenciesInfo {
+        includeInApk = false
     }
 
     // Where it is going. `play` carries Google's Cast SDK and `foss` nothing

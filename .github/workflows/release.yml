@@ -1,7 +1,8 @@
 name: Release
 
 # Run by hand, never on a push (stratus-app#91): what it makes is something Play
-# accepts, and every upload spends a versionCode for good.
+# accepts, and every upload spends a versionCode for good. The version is the
+# one version.properties names, so a second run of one version is refused.
 on:
   workflow_dispatch:
     inputs:
@@ -25,15 +26,22 @@ jobs:
     name: signed AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # The run number only goes up, which is the one thing Play asks of a
-      # versionCode.
-      STRATUS_VERSION_CODE: ${{ github.run_number }}
-      STRATUS_VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+
+      # F-Droid builds the tag and Play is sent this run, so they are the same
+      # commit or the two stores carry different apps under one version
+      # (stratus-app#288).
+      - name: Read the version, and check this commit is its tag
+        run: |
+          name="$(sed -n 's/^versionName=//p' version.properties)"
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse -q --verify "refs/tags/v$name^{commit}")" ]; then
+            echo "version.properties says $name and this commit is not tagged v$name" >&2
+            exit 1
+          fi
+          echo "STRATUS_VERSION=$name" >> "$GITHUB_ENV"
 
       # Since the last run that succeeded, which is the last thing Play was
       # given; a first release has nothing to compare with and goes without.

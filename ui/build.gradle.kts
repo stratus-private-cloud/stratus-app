@@ -26,9 +26,12 @@ val generateReportingDsn by tasks.registering {
 // no `safe.directory` to configure.
 //
 // The date is the commit's and not today's -- a rebuild of one commit has to
-// produce the same APK -- and a build made outside a git tree says `dev` and
-// `unknown` rather than inventing something.
-val buildVersion = providers.environmentVariable("STRATUS_VERSION").orElse("dev")
+// produce the same APK -- and a build made with neither, which is what F-Droid
+// makes, says the version the source names and `unknown` rather than inventing
+// something.
+val sourceVersion = providers.fileContents(rootProject.layout.projectDirectory.file("version.properties")).asText
+    .map { text -> text.lineSequence().first { it.startsWith("versionName=") }.substringAfter('=').trim() }
+val buildVersion = providers.environmentVariable("STRATUS_VERSION").orElse(sourceVersion)
 val buildDate = providers.environmentVariable("STRATUS_BUILD_DATE").orElse("unknown")
 
 val generateBuildStamp by tasks.registering {

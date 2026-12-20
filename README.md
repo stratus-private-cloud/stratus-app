@@ -609,8 +609,14 @@ open -- internal by default (stratus-app#92, #204). Closed and open are
 reviewed by Google, so a release there is live once the review passes rather
 than at once, and the track has to have been set up in the Console first. Its release notes
 are the subjects of the commits since the last successful run, cut to the 500
-characters Play takes, in en-US. The version code is the run number and the version name is
-`0.1.<run number>`, so every run can be uploaded once and only once.
+characters Play takes, in en-US.
+
+The version is in the source, `version.properties`, so that anybody building a
+tag -- F-Droid, in time -- arrives at the one Play was sent. A release is a
+commit that raises `versionCode` and `versionName` there, a tag
+`v<versionName>` on it, and then the workflow, which refuses a commit that is
+not that tag. Play refuses a version code it has seen, so running it twice for
+one version fails at the upload.
 
 The upload key is a repository secret, `STRATUS_UPLOAD_KEYSTORE_BASE64`, with
 its password in `STRATUS_UPLOAD_KEYSTORE_PASSWORD`. It is not the key users

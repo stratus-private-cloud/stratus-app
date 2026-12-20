@@ -16,5 +16,6 @@ dependencyResolutionManagement {
 }
 
 include(":core")
+include(":googleCast")
 include(":ui")
 include(":androidApp")

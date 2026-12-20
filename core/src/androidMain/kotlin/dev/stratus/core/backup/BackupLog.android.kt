@@ -9,7 +9,7 @@ import io.sentry.SentryLevel
  *
  * The event is what makes this readable without a cable, which is the point:
  * a backup is watched over days and the phone is not plugged into anything for
- * most of them. It is the shape `AndroidCaster` already reports a cast in --
+ * most of them. It is the shape `GoogleCaster` already reports a cast in --
  * one event, the whole trail in an extra -- rather than a breadcrumb per file,
  * which would be capped by a ring buffer and only ever seen attached to a
  * crash.

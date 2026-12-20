@@ -1,9 +1,12 @@
-package dev.stratus.core.cast
+package dev.stratus.app
 
+import android.content.pm.PackageManager
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stratus.core.CASTER_PROVIDER
 import dev.stratus.core.casterFor
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -20,6 +23,13 @@ class CasterAvailabilityTest {
 
     @Test
     fun withoutPlayServicesThereIsNothingToCastWithAndNothingBreaks() {
+        // Otherwise this passes on a build that lost the sender altogether.
+        val provider = context.packageManager
+            .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+            .metaData?.getString(CASTER_PROVIDER)
+        assertNotNull(provider, "the play flavor names no Cast sender")
+        Class.forName(provider)
+
         val caster = casterFor(context)
 
         assertFalse(caster.available, "found a Cast SDK on an image that has no Play Services")

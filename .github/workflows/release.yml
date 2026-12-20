@@ -59,7 +59,7 @@ jobs:
         run: make toolchain BUILD_CACHE="--cache-from type=gha --load"
 
       - name: Build the bundle, signed with the upload key
-        run: make gradle ARGS=":androidApp:bundleRelease --stacktrace"
+        run: make gradle ARGS=":androidApp:bundlePlayRelease --stacktrace"
         env:
           SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           STRATUS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.STRATUS_UPLOAD_KEYSTORE_BASE64 }}
@@ -70,7 +70,7 @@ jobs:
       # uploaded it by hand.
       - name: Check it is signed with the upload key
         run: |
-          aab=androidApp/build/outputs/bundle/release/androidApp-release.aab
+          aab=androidApp/build/outputs/bundle/playRelease/androidApp-play-release.aab
           jarsigner -verify "$aab"
           keytool -printcert -jarfile "$aab" | grep -q "CN=Stratus upload"
           cp "$aab" "stratus-$STRATUS_VERSION.aab"

@@ -1,16 +1,17 @@
 package dev.stratus.core
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.util.Log
 import android.provider.DocumentsContract
 import dev.stratus.core.backup.AndroidAssetSource
 import dev.stratus.core.backup.AndroidPickedFiles
 import dev.stratus.core.calendars.Davx5Handoff
 import dev.stratus.core.backup.AndroidNetwork
-import dev.stratus.core.cast.AndroidCaster
 import dev.stratus.core.cast.AndroidRelay
 import dev.stratus.core.cast.AndroidSsdpSocket
 import dev.stratus.core.cast.Caster
+import dev.stratus.core.cast.CasterProvider
 import dev.stratus.core.cast.Casters
 import dev.stratus.core.cast.NoCaster
 import dev.stratus.core.cast.dlna.DlnaCaster
@@ -26,8 +27,6 @@ import dev.stratus.core.net.pinnedSocketFactory
 import dev.stratus.core.share.AndroidLinkSharing
 import dev.stratus.core.store.CachedSecureStore
 import dev.stratus.core.store.AndroidSecureStore
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
@@ -126,21 +125,25 @@ private fun build(application: Context): AppContainer {
     )
 }
 
-/**
- * Casting where the phone can, and the whole app minus the button where it
- * cannot.
- *
- * The Cast SDK lives inside Google Play Services. A phone without them -- a
- * de-Googled ROM, a Huawei -- installs and runs this perfectly well, and asking
- * before touching `CastContext` is all it takes: the alternative is a crash on
- * exactly the devices whose owners chose them on purpose.
- */
 /** Casting outlives any screen, so it has the process's own scope. */
 private val castScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-fun casterFor(context: Context): Caster =
-    if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS) {
-        AndroidCaster(context)
-    } else {
-        NoCaster()
-    }
+/** The manifest entry a build that carries a Chromecast sender names it under. */
+const val CASTER_PROVIDER = "dev.stratus.cast.PROVIDER"
+
+/**
+ * The Chromecast sender where the build has one, and the whole app minus the
+ * Chromecasts where it has not.
+ *
+ * The Cast SDK is proprietary and F-Droid refuses it, so it lives in
+ * `:googleCast` and only the `play` flavor links that (stratus-app#288). It is
+ * found by name from the manifest, the way the SDK finds its own options,
+ * because this module has no flavors to choose it with and everything that
+ * asks for the container -- a worker, a provider -- asks from here.
+ */
+fun casterFor(context: Context): Caster {
+    val provider = context.packageManager
+        .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        .metaData?.getString(CASTER_PROVIDER) ?: return NoCaster()
+    return (Class.forName(provider).getDeclaredConstructor().newInstance() as CasterProvider).caster(context)
+}

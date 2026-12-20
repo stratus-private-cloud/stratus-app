@@ -870,9 +870,21 @@ consulted only when system validation fails, so a server given a real
 certificate since would be blocked for nothing.
 
 The Cast SDK lives inside Google Play Services, so a phone without them gets the
-whole app minus the Chromecasts: one availability check in the entry point, behind
-the `Caster` interface, and the emulator CI already runs -- an `aosp-atd` image
-with no Play Services -- is that phone on every run.
+whole app minus the Chromecasts: one availability check behind the `Caster`
+interface, and the emulator CI already runs -- an `aosp-atd` image with no Play
+Services -- is that phone on every run.
+
+**It is also proprietary, so it is a module of its own and one flavor links
+it** (stratus-app#288). `:googleCast` holds the sender and `androidApp` has two
+flavors: `play`, which depends on it, and `foss`, which F-Droid can build and
+which casts to DLNA alone. `:core` cannot choose between them -- the
+multiplatform Android library plugin has no flavors -- so it finds the sender
+by a class name in the merged manifest, `CASTER_PROVIDER`, the way the SDK
+finds its own options, and gets `NoCaster` where nothing put one there. Not a
+hook the application sets at startup: a worker or a documents provider can ask
+for the container before `Application.onCreate` has run. Anything else of
+Google's that is ever wanted goes the same way, and CI greps the `foss`
+runtime classpath so one arriving transitively fails the build.
 
 **DLNA is the same list and the same link** (stratus-app#153). A renderer
 fetches the media itself like a Chromecast, so it is handed the same signed
@@ -1587,7 +1599,7 @@ days and the phone is plugged into nothing for most of them -- so the sink has
 two doors: a line as it happens, and the end of a pass carrying everything
 said on the way to it. Android puts the first in logcat and the second in one
 `captureMessage` with the trail in an extra, fingerprinted so every pass lands
-in one issue and reads as a list. It is the shape `AndroidCaster` already
+in one issue and reads as a list. It is the shape `GoogleCaster` already
 reports a cast in, and it was preferred to a breadcrumb per file for the
 reason breadcrumbs exist: they are capped by a ring buffer and only ever seen
 attached to a crash. The trail is bounded here too, at two hundred lines, and

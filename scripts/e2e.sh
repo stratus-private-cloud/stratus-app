@@ -73,7 +73,7 @@ for port in "$PORT" "$PORT2"; do
 done
 
 make gradle \
-    ARGS=":androidApp:emulatorDebugAndroidTest \
+    ARGS=":androidApp:emulatorPlayDebugAndroidTest \
         -Pandroid.testInstrumentationRunnerArguments.stratusPort=$PORT \
         -Pandroid.testInstrumentationRunnerArguments.stratusUser=$USER_NAME \
         -Pandroid.testInstrumentationRunnerArguments.stratusPassword=$PASSWORD \

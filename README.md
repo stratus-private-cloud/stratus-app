@@ -483,7 +483,9 @@ accepted on the phone is one the television cannot check, so the app says so
 before trying.
 
 The Cast SDK is part of Google Play Services. On a phone without them the app is
-the same app, without the Chromecasts in the list.
+the same app, without the Chromecasts in the list. It is also the one
+proprietary thing the app links, so the `foss` build -- see **Two builds**
+below -- is made without it and lists the DLNA screens alone.
 
 **DLNA televisions and speakers are in the same list, on Android.** They are
 found on the wifi with SSDP and handed the same signed link, and since a
@@ -576,6 +578,21 @@ will not install over ours.
 
 That key is for sideloading and nothing else. Google Play gets a key of its
 own; see below.
+
+## Two builds
+
+The Android app is built in two flavors (stratus-app#288). **`play`** is the
+one at the address above and on Google Play. **`foss`** is the same app without
+Google's Cast SDK -- the only proprietary dependency there is -- for F-Droid,
+which builds from source and refuses one; it is not published anywhere yet.
+What it loses is the Chromecasts in the casting list, and nothing else: DLNA
+screens are found by code of the app's own.
+
+    make gradle ARGS=":androidApp:assembleFossDebug"
+
+CI builds both on every run and fails if anything of Google's finds its way
+into the `foss` one. The two carry the same application id, so a phone holds
+one or the other.
 
 ## Google Play
 

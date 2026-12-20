@@ -49,6 +49,15 @@ android {
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
+    // Where it is going. `play` carries Google's Cast SDK and `foss` nothing
+    // F-Droid would refuse (stratus-app#288): the same app, and on `foss` the
+    // televisions in the list are the DLNA ones alone.
+    flavorDimensions += "store"
+    productFlavors {
+        create("play")
+        create("foss")
+    }
+
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
         animationsDisabled = true
@@ -123,6 +132,7 @@ dependencies {
     androidTestUtil(libs.androidx.test.services)
     debugImplementation(libs.compose.ui.test.manifest)
     implementation(project(":ui"))
+    "playImplementation"(project(":googleCast"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.kotlinx.coroutines.core)

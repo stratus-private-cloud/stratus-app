@@ -1,4 +1,4 @@
-package dev.stratus.core.cast
+package dev.stratus.googlecast
 
 import android.content.Context
 import android.os.SystemClock
@@ -19,6 +19,13 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import dev.stratus.core.cast.CastDevice
+import dev.stratus.core.cast.CastItem
+import dev.stratus.core.cast.CastOutcome
+import dev.stratus.core.cast.Caster
+import dev.stratus.core.cast.HLS_TYPE
+import dev.stratus.core.cast.Playback
+import dev.stratus.core.cast.withoutLinks
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.Dispatchers
@@ -35,14 +42,15 @@ import kotlin.math.roundToInt
  * Finding screens and loading a URL on one. It decides nothing else.
  *
  * Built only where Google Play Services answered for itself, so `available` is
- * true by construction -- the phone that has none gets [NoCaster] instead.
+ * true by construction -- the phone that has none gets [NoCaster] from
+ * [GoogleCasters] instead.
  *
  * Deliberately not `MediaRouteButton` and the SDK's own dialogs: that button
  * requires a `Theme.AppCompat` and would drag AppCompat into an app that is
  * Compose throughout, to render a list this app can render itself. What is here
  * is the two things only the SDK can do -- discovery and a session.
  */
-class AndroidCaster(private val context: Context) : Caster {
+class GoogleCaster(private val context: Context) : Caster {
 
     override val available = true
 

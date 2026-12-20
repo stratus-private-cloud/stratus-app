@@ -1,4 +1,4 @@
-package dev.stratus.core.cast
+package dev.stratus.googlecast
 
 import android.content.Context
 import com.google.android.gms.cast.CastMediaControlIntent

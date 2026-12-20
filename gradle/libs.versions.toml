@@ -47,8 +47,10 @@ androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.r
 xmlutil-core = { module = "io.github.pdvrieze.xmlutil:core", version.ref = "xmlutil" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
-# Casting. The framework lives inside Play Services, so a phone without them
-# gets the app minus the cast button -- decided in stratus-app#6. mediarouter is
+# Casting, for :googleCast alone: the framework is proprietary, so the `foss`
+# flavor is built without it (stratus-app#288). It also lives inside Play
+# Services, so a phone without them gets the app minus the Chromecasts --
+# decided in stratus-app#6. mediarouter is
 # named here rather than taken transitively, because the device list is read
 # from it directly.
 play-services-cast = { module = "com.google.android.gms:play-services-cast-framework", version.ref = "playServicesCast" }
@@ -80,6 +82,7 @@ androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-kt
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidLibrary = { id = "com.android.library", version.ref = "agp" }
 androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }

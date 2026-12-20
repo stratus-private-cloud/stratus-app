@@ -90,6 +90,14 @@ jobs:
           STRATUS_KEYSTORE_BASE64: ${{ secrets.STRATUS_KEYSTORE_BASE64 }}
           STRATUS_KEYSTORE_PASSWORD: ${{ secrets.STRATUS_KEYSTORE_PASSWORD }}
 
+      # F-Droid builds the `foss` flavor from source and refuses anything of
+      # Google's in it (stratus-app#288), which a transitive dependency could
+      # bring back without a line of this repository saying so.
+      - name: Check the foss flavor carries nothing proprietary
+        run: |
+          make -s gradle ARGS="-q :androidApp:dependencies --configuration fossReleaseRuntimeClasspath" > foss-dependencies.txt
+          if grep -E 'com\.google\.(android\.gms|firebase)' foss-dependencies.txt; then exit 1; fi
+
       # The only route onto a phone. A debug-signed APK sideloads with no
       # keystore, no Play account and no decision to make; release signing is a
       # separate question and only arrives the day this goes to somebody else.
@@ -98,7 +106,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: stratus-app-debug-apk
-          path: androidApp/build/outputs/apk/debug/*.apk
+          path: androidApp/build/outputs/apk/play/debug/*.apk
           if-no-files-found: error
 
       # Artifacts are always served as a zip, even for one file, and only to
@@ -112,7 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk stratus.apk
+          cp androidApp/build/outputs/apk/play/debug/androidApp-play-debug.apk stratus.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest stratus.apk \
             --prerelease \

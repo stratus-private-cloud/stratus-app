@@ -1,0 +1,3 @@
+• The password field has a Show/Hide toggle
+• Nothing of the app's is included in Android's backup or device transfer
+• First version built for F-Droid, without Google's Cast SDK: DLNA screens are listed and Chromecasts are not

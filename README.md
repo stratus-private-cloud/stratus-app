@@ -590,6 +590,12 @@ screens are found by code of the app's own.
 
     make gradle ARGS=":androidApp:assembleFossDebug"
 
+What a store says about the app is in `fastlane/metadata/android/`, where
+F-Droid reads it: the title, the two descriptions, the icon --
+`scripts/appicon.py` draws it -- and a file of release notes per version code
+under `changelogs/`, written in the commit that raises the version. English
+only, and no screenshots yet.
+
 CI builds both on every run and fails if anything of Google's finds its way
 into the `foss` one. The two carry the same application id, so a phone holds
 one or the other.

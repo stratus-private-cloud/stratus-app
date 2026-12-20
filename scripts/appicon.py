@@ -12,7 +12,10 @@ arithmetic.
 Shapes are filled by signed distance rather than sampled, which is exact at
 the edge and is what keeps the ends of the pills smooth at any size.
 
-    ./scripts/appicon.py            # writes the icon the catalogue expects
+The same picture at 512px is the icon a store listing shows, which F-Droid
+reads from `fastlane/metadata` (stratus-app#288).
+
+    ./scripts/appicon.py            # writes both
 """
 
 import math
@@ -43,23 +46,24 @@ def coverage(px, py, box):
     return min(max(0.5 - d, 0.0), 1.0)
 
 
-def render():
+def render(size):
+    grow = size / SIZE
     boxes = []
     for x, y, w, h in PILLS:
-        left, top = x * SCALE + DX, y * SCALE + DY
-        width, height = w * SCALE, h * SCALE
+        left, top = (x * SCALE + DX) * grow, (y * SCALE + DY) * grow
+        width, height = w * SCALE * grow, h * SCALE * grow
         boxes.append((left + width / 2, top + height / 2, width / 2, height / 2, height / 2))
 
     rows = []
-    for y in range(SIZE):
-        t = (y + 0.5) / SIZE
+    for y in range(size):
+        t = (y + 0.5) / size
         base = bytes(round(TOP[i] + (BOTTOM[i] - TOP[i]) * t) for i in range(3))
-        row = bytearray(base * SIZE)
+        row = bytearray(base * size)
         py = y + 0.5
         for cx, cy, hx, hy, r in boxes:
             if not (cy - hy - 1 <= py <= cy + hy + 1):
                 continue
-            for x in range(max(0, int(cx - hx - 2)), min(SIZE, int(cx + hx + 3))):
+            for x in range(max(0, int(cx - hx - 2)), min(size, int(cx + hx + 3))):
                 a = coverage(x + 0.5, py, (cx, cy, hx, hy, r))
                 if a <= 0:
                     continue
@@ -79,16 +83,21 @@ def png(rows):
 
     # Colour type 2 is RGB with no alpha, which is what an iOS app icon has to
     # be: the system rejects one that carries a channel it would have to flatten.
-    head = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)
+    head = struct.pack(">IIBBBBB", len(rows), len(rows), 8, 2, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head)
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def main():
-    out = pathlib.Path(__file__).resolve().parent.parent / "iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(png(render()))
-    print(f"wrote {out} ({out.stat().st_size} bytes)")
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for size, where in (
+        (SIZE, "iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"),
+        (512, "fastlane/metadata/android/en-US/images/icon.png"),
+    ):
+        out = root / where
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(png(render(size)))
+        print(f"wrote {out} ({out.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

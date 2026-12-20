@@ -1,0 +1,34 @@
+Stratus backs up the photos and videos on your phone to a server that is yours, and lets you walk what is on it. It talks standard WebDAV and nothing else, so it works against any WebDAV server: a Stratus, a Nextcloud, a box running rclone serve.
+
+<b>Backup</b>
+
+• Choose the folders to back up; it runs in the background and says what it is doing.
+• It only ever adds. Deleting a photo on the phone does not delete it on the server, and deleting it on the server does not delete it on the phone or upload it again.
+• Large videos resume after a dropped connection where the server offers tus, and go as a plain upload where it does not.
+• Originals are uploaded as they are, never re-encoded.
+
+<b>Your files</b>
+
+• Browse, upload, download, rename and delete, and open a file in another app.
+• The server appears in Android's Files app and in every picker, so other apps can read from it and save into it.
+• Photos open full screen from the original, HEIC included.
+• Calendars and contacts are handed to DAVx5, with the account already filled in.
+
+<b>With a Stratus server</b>
+
+Some things need more than WebDAV, and the app asks the server before offering them:
+
+• Photos, Music and Videos sections beside Files, and a search over the whole library.
+• Music that plays in the background and answers the lock screen, a headset and Android Auto; videos that play in the app.
+• Sending what you are looking at to a DLNA television or speaker on your wifi.
+• Share links anybody can open without an account.
+
+<b>Private by construction</b>
+
+• No account anywhere but on your own server, no analytics, no ads, and in this build no crash reporting.
+• A self-signed certificate is a question you answer once, by its fingerprint, rather than a refusal or a silent yes.
+• One server at a time.
+
+This build contains no proprietary code, so it does not find Chromecasts; the build on Google Play does.
+
+Stratus is a self-hosted personal cloud: https://github.com/stratus-private-cloud

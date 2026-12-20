@@ -1556,8 +1556,12 @@ in every CI run; the upload key signs the release AAB and exists only in
 re-signs with its own key, so the upload key can be replaced and the
 sideloading one never reaches a store.
 
-**The versionCode is the run number**, because Play refuses one it has seen
-and the run number only goes up. The workflow fails if the bundle is not
+**The version is in `version.properties`** and a release is a commit that
+raises it plus a tag `v<versionName>` (#288). It was the workflow's run number
+until F-Droid, which builds a tag with no workflow around it and has to arrive
+at the same version; the workflow now refuses a commit that is not that tag,
+so the two stores cannot carry different apps under one number. The first
+tagged one is 21, above the twenty run numbers Play had seen. The workflow fails if the bundle is not
 signed by the upload key: without the secrets Gradle builds it unsigned rather
 than failing, and Play would only say so after a manual upload.
 

@@ -1,9 +1,10 @@
 #!/bin/sh
-# What changed between two commits, as Play's release notes: one line per
-# commit subject, without the PR numbers, cut to the 500 characters Play
-# accepts per language and saying how many were left out.
+# What changed between two commits, as a draft of the release notes: one line
+# per commit subject, without the PR numbers, cut to the 500 characters a store
+# accepts per language and saying how many were left out. A draft, to be read
+# and rewritten into the changelog scripts/changelog.sh checks.
 #
-#   scripts/release-notes.sh <since> [<until>]
+#   scripts/release-notes.sh v0.2.0 > fastlane/metadata/android/en-US/changelogs/22.txt
 set -eu
 
 SINCE="$1"

@@ -614,14 +614,19 @@ and sends it to the testing track chosen when it is run -- internal, closed or
 open -- internal by default (stratus-app#92, #204). Closed and open are
 reviewed by Google, so a release there is live once the review passes rather
 than at once, and the track has to have been set up in the Console first. Its release notes
-are the subjects of the commits since the last successful run, cut to the 500
-characters Play takes, in en-US.
+are the version's file under `fastlane/metadata/android/en-US/changelogs/`,
+the one F-Droid reads, so both stores say the same thing.
 
 The version is in the source, `version.properties`, so that anybody building a
-tag -- F-Droid, in time -- arrives at the one Play was sent. A release is a
-commit that raises `versionCode` and `versionName` there, a tag
-`v<versionName>` on it, and then the workflow, which refuses a commit that is
-not that tag. Play refuses a version code it has seen, so running it twice for
+tag -- F-Droid, in time -- arrives at the one Play was sent. A release is four steps:
+
+1. raise `versionCode` and `versionName` in `version.properties`;
+2. write `changelogs/<versionCode>.txt`, 500 characters at most --
+   `scripts/release-notes.sh <last tag>` drafts it from the commits since;
+3. tag the commit that lands as `v<versionName>`;
+4. run the workflow on that tag. It refuses a commit that is not that tag.
+
+CI fails a commit whose version has no notes, or notes that do not fit. Play refuses a version code it has seen, so running it twice for
 one version fails at the upload.
 
 The upload key is a repository secret, `STRATUS_UPLOAD_KEYSTORE_BASE64`, with

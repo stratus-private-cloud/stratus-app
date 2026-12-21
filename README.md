@@ -596,6 +596,12 @@ F-Droid reads it: the title, the two descriptions, the icon --
 under `changelogs/`, written in the commit that raises the version. English
 only, and no screenshots yet.
 
+The recipe F-Droid builds from is `fdroid/dev.stratus.app.yml`, kept here and
+copied to `fdroiddata` when it changes. The **F-Droid** workflow runs
+`fdroid build` on it in F-Droid's own buildserver image, whenever the recipe
+changes and by hand; it builds the tag the recipe names, not the commit it
+runs on. A release adds its version to the recipe's `Builds`.
+
 CI builds both on every run and fails if anything of Google's finds its way
 into the `foss` one. The two carry the same application id, so a phone holds
 one or the other.

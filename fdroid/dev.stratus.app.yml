@@ -16,6 +16,8 @@ Builds:
     subdir: androidApp
     gradle:
       - foss
+    scandelete:
+      - googleCast
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$

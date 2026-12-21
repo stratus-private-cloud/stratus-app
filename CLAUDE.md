@@ -1566,7 +1566,11 @@ notes are one file per version code** under `fastlane/metadata`, read by
 F-Droid and sent to Play, where they used to be made in the workflow from
 commit subjects nobody had read; `scripts/changelog.sh` checks the file is
 there and fits in 500 characters, in CI as well, because the workflow would
-say so only after the tag. The workflow fails if the bundle is not
+say so only after the tag. **The `fdroiddata` recipe is kept in `fdroid/`**
+and `fdroid.yml` runs `fdroid build` on it in F-Droid's buildserver image
+(`scripts/fdroid-build.sh`, following the build job of fdroiddata's own CI):
+that image is x86 only, and a recipe is otherwise first tried in a merge
+request on somebody else's GitLab. The workflow fails if the bundle is not
 signed by the upload key: without the secrets Gradle builds it unsigned rather
 than failing, and Play would only say so after a manual upload.
 

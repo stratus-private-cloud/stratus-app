@@ -1,0 +1,26 @@
+Categories:
+  - Cloud Storage & File Sync
+License: MIT
+SourceCode: https://github.com/stratus-private-cloud/stratus-app
+IssueTracker: https://github.com/stratus-private-cloud/stratus-app/issues
+
+AutoName: Stratus
+
+RepoType: git
+Repo: https://github.com/stratus-private-cloud/stratus-app.git
+
+Builds:
+  - versionName: 0.2.0
+    versionCode: 21
+    commit: e9051403491daf4bd8841b9a64802f363a2935fa
+    subdir: androidApp
+    gradle:
+      - foss
+    scandelete:
+      - googleCast
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+UpdateCheckData: version.properties|versionCode=(\d+)|.|versionName=(.+)
+CurrentVersion: 0.2.0
+CurrentVersionCode: 21

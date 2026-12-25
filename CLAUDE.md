@@ -462,6 +462,8 @@ Three surfaces, and no more than three:
    `getlastmodified` -- the server's own `sort_at`. It was by name, which
    agreed only for what this app's backup named; a screenshot or a photograph
    sent from another phone landed somewhere else than in the web's gallery.
+   The same `PROPFIND` names `duration`, on the same terms, and a film's tile
+   draws it in its corner as the web's does.
 
    **And Photos begins with the people** when the server has any
    (stratus-backend#519): `people/` listed once with the gallery, a few faces

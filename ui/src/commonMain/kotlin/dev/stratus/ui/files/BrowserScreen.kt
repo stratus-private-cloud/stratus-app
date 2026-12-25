@@ -442,6 +442,16 @@ private fun Tile(
                     Modifier.align(Alignment.BottomStart).padding(4.dp).clearAndSetSemantics {},
                     color = Color.White,
                 )
+                entry.durationMs?.let { ms ->
+                    Text(
+                        clock(ms),
+                        Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
             if (selected) {
                 Symbol(

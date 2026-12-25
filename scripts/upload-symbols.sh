@@ -23,7 +23,9 @@ if [ -z "$org" ] || ! [[ "$project" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-command -v sentry-cli >/dev/null || brew install getsentry/tools/sentry-cli
+# sentry-cli@3, by name: the tap renamed `sentry-cli` to `sentry`, the 4.x CLI,
+# and brew refuses to install a formula by the name it used to have.
+command -v sentry-cli >/dev/null || brew install getsentry/tools/sentry-cli@3
 
 # --include-sources so a frame shows the line around it, which is most of what
 # makes a report readable when nobody can attach a debugger to the phone.

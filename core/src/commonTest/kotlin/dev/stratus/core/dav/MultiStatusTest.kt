@@ -166,6 +166,16 @@ class MultiStatusTest {
     }
 
     @Test
+    fun durationIsAskedForWithTakenAndReadWhereItComes() {
+        assertTrue("duration" !in MultiStatus.propfindBody())
+        assertTrue("<duration xmlns=\"https://github.com/C0piIot/stratus\"/>" in MultiStatus.propfindBody(taken = true))
+
+        val listing = """<?xml version="1.0" encoding="UTF-8"?>
+<D:multistatus xmlns:D="DAV:"><D:response><D:href>/videos/2024/06/a.mp4</D:href><D:propstat><D:prop><duration xmlns="https://github.com/C0piIot/stratus">2840</duration></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response><D:response><D:href>/videos/2024/06/b.mp4</D:href><D:propstat><D:prop><duration xmlns="https://github.com/C0piIot/stratus"/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>"""
+        assertEquals(listOf(2840L, null), MultiStatus.parse(listing, "").map { it.durationMs })
+    }
+
+    @Test
     fun takenIsAskedForOnlyWhereItIsWantedAndReadWhereItComes() {
         assertTrue("taken" !in MultiStatus.propfindBody())
         assertTrue("<taken xmlns=\"https://github.com/C0piIot/stratus\"/>" in MultiStatus.propfindBody(taken = true))

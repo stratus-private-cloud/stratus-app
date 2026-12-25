@@ -155,6 +155,7 @@ internal object MultiStatus {
                 source = kept.source?.let { pathOf(it, basePath) },
                 deletedFrom = kept.deletedFrom?.let { pathOf(it, basePath) },
                 taken = kept.taken,
+                durationMs = kept.durationMs,
             ),
             status,
         )
@@ -206,7 +207,10 @@ internal object MultiStatus {
         // Only where it is asked for: a Stratus answers it with a query per
         // file under /files/, and for nothing on the timelines, which already
         // read it to file a photograph under its month.
-        if (taken) append("<taken xmlns=\"").append(STRATUS).append("\"/>")
+        if (taken) {
+            append("<taken xmlns=\"").append(STRATUS).append("\"/>")
+            append("<duration xmlns=\"").append(STRATUS).append("\"/>")
+        }
         append("</prop></propfind>")
     }
 
@@ -266,6 +270,10 @@ internal object MultiStatus {
             }
             if (ns == STRATUS && name == "taken") {
                 props = props.copy(taken = textOfElement().trim().ifEmpty { null })
+                return@eachChild
+            }
+            if (ns == STRATUS && name == "duration") {
+                props = props.copy(durationMs = textOfElement().trim().toLongOrNull())
                 return@eachChild
             }
             if (ns != DAV) {
@@ -360,6 +368,7 @@ internal object MultiStatus {
         val source: String? = null,
         val deletedFrom: String? = null,
         val taken: String? = null,
+        val durationMs: Long? = null,
     ) {
         fun merge(other: Props) = Props(
             isDirectory ?: other.isDirectory,
@@ -370,6 +379,7 @@ internal object MultiStatus {
             source ?: other.source,
             deletedFrom ?: other.deletedFrom,
             taken ?: other.taken,
+            durationMs ?: other.durationMs,
         )
     }
 }

@@ -35,6 +35,8 @@ data class DavResource(
      * ([DavClient.list] with `taken`). Null everywhere else.
      */
     val taken: String? = null,
+    /** How long a film is, by the same indexer and in the same listings as [taken]. */
+    val durationMs: Long? = null,
 ) {
     val name: String get() = path.trimEnd('/').substringAfterLast('/')
 }

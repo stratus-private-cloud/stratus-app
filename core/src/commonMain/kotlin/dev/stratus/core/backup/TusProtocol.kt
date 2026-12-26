@@ -36,19 +36,35 @@ class TusProtocol(private val http: HttpClient, val endpoint: String) {
         return response.headers[HttpHeaders.Location]?.let(::absolute)
     }
 
-    /** Where the server says it got to, or null if the upload is no longer there. */
-    suspend fun offsetOf(handle: String): Long? {
+    /**
+     * Where the server says it got to.
+     *
+     * Only a 404 or a 410 is an upload that is gone. Anything else refused is
+     * a server that could not say, and reading that as gone began again an
+     * upload the next `HEAD` would have finished (stratus-app#298).
+     */
+    suspend fun offsetOf(handle: String): Reached {
         val response = http.request(handle) {
             method = HttpMethod.Head
             header(VERSION_HEADER, VERSION)
         }
-        if (response.status.value !in 200..299) return null
-        return response.headers[UPLOAD_OFFSET]?.toLongOrNull()
+        val status = response.status.value
+        if (status == 404 || status == 410) return Reached.Gone
+        if (status !in 200..299) return Reached.Refused(status)
+        return response.headers[UPLOAD_OFFSET]?.toLongOrNull()?.let { Reached.At(it) } ?: Reached.Refused(status)
     }
 
     /** A `Location` may be a path; everything after it has to be absolute. */
     fun absolute(location: String): String =
         if (location.startsWith("http")) location else originOf(endpoint) + location
+
+    sealed interface Reached {
+        data class At(val offset: Long) : Reached
+        data object Gone : Reached
+        data class Refused(val status: Int) : Reached {
+            fun failed() = UploadOutcome.Failed(kindOf(status), "tus answered $status")
+        }
+    }
 
     companion object {
         const val VERSION_HEADER = "Tus-Resumable"

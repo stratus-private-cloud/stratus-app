@@ -25,7 +25,7 @@ class TusTransportTest {
     private val target = UploadTarget("/Photos/2026/09/clip.mov", 10, null)
 
     private fun transport(
-        etag: String? = "the-etag",
+        held: Held = Held.There("the-etag"),
         answer: (HttpRequestData) -> Pair<HttpStatusCode, io.ktor.http.Headers>,
     ): TusTransport {
         val engine = MockEngine { request ->
@@ -33,7 +33,7 @@ class TusTransportTest {
             val (status, headers) = answer(request)
             respond("", status, headers)
         }
-        return TusTransport(HttpClient(engine), "http://host/tus/") { etag }
+        return TusTransport(HttpClient(engine), "http://host/tus/") { held }
     }
 
     private fun bytes(from: Long) = Buffer().apply { write(ByteArray(10), from.toInt(), 10) }
@@ -138,8 +138,8 @@ class TusTransportTest {
     @Test
     fun anUploadThatIsGoneMeansDoneWhenTheFileIsThere() = runTest {
         // A HEAD after completion answers 404. So does an upload that expired
-        // after twelve hours, and the ETag is what tells the two apart.
-        val transport = transport(etag = "already-there") { HttpStatusCode.NotFound to headersOf() }
+        // after twelve hours, and the file is what tells the two apart.
+        val transport = transport(held = Held.There("already-there")) { HttpStatusCode.NotFound to headersOf() }
         assertEquals(
             UploadOutcome.Done("already-there"),
             transport.send(target, Resume("http://host/tus/abc", 4), uploadBody(::bytes)),
@@ -148,10 +148,63 @@ class TusTransportTest {
 
     @Test
     fun anUploadThatExpiredStartsAgain() = runTest {
-        val transport = transport(etag = null) { HttpStatusCode.NotFound to headersOf() }
+        val transport = transport(held = Held.Missing) { HttpStatusCode.NotFound to headersOf() }
         val outcome = transport.send(target, Resume("http://host/tus/abc", 4), uploadBody(::bytes))
         // No handle and no offset: the next attempt creates a fresh upload.
         assertEquals(UploadOutcome.Interrupted(Resume(null, 0)), outcome)
+    }
+
+    @Test
+    fun aFileWithNoETagIsStillThere() = runTest {
+        // Not every server keeps one, and reading its absence as an expired
+        // upload sent the same file again on every pass.
+        val transport = transport(held = Held.There(null)) { HttpStatusCode.NotFound to headersOf() }
+        assertEquals(
+            UploadOutcome.Done(null),
+            transport.send(target, Resume("http://host/tus/abc", 4), uploadBody(::bytes)),
+        )
+    }
+
+    // stratus-app#298: a server whose last step failed still reports every
+    // byte received, and that was settled as a photograph backed up.
+    @Test
+    fun everyByteReceivedIsNotAFileUntilThePathSaysSo() = runTest {
+        val whole = { _: HttpRequestData -> HttpStatusCode.OK to headersOf("Upload-Offset", "10") }
+        val resume = Resume("http://host/tus/abc", 10)
+
+        assertEquals(
+            UploadOutcome.Interrupted(Resume(null, 0)),
+            transport(held = Held.Missing, answer = whole).send(target, resume, uploadBody(::bytes)),
+            "nothing at the path",
+        )
+        val unasked = transport(held = Held.Unknown, answer = whole).send(target, resume, uploadBody(::bytes))
+        assertTrue(unasked is UploadOutcome.Failed, "was $unasked")
+        assertEquals(FailureKind.Transient, unasked.kind)
+        assertEquals(
+            UploadOutcome.Done("the-etag"),
+            transport(answer = whole).send(target, resume, uploadBody(::bytes)),
+        )
+    }
+
+    @Test
+    fun aServerThatCouldNotSayIsNotAnUploadThatIsGone() = runTest {
+        // The 500 of a completion failing again: begun again, it threw away
+        // what the next HEAD would have finished.
+        val transport = transport(held = Held.Missing) { HttpStatusCode.InternalServerError to headersOf() }
+        val outcome = transport.send(target, Resume("http://host/tus/abc", 10), uploadBody(::bytes))
+        assertTrue(outcome is UploadOutcome.Failed, "was $outcome")
+        assertEquals(FailureKind.Transient, outcome.kind)
+    }
+
+    @Test
+    fun aFinishedPatchIsDoneEvenWhenThePathCannotBeAsked() = runTest {
+        val transport = transport(held = Held.Unknown) { request ->
+            when (request.method.value) {
+                "POST" -> HttpStatusCode.Created to headersOf("Location", "/tus/abc")
+                else -> HttpStatusCode.NoContent to headersOf("Upload-Offset", "10")
+            }
+        }
+        assertEquals(UploadOutcome.Done(null), transport.send(target, null, uploadBody(::bytes)))
     }
 
     @Test
@@ -176,7 +229,7 @@ class TusTransportTest {
                 else -> throw kotlinx.io.IOException("unexpected end of stream")
             }
         }
-        val transport = TusTransport(HttpClient(engine), "http://host/tus/") { "the-etag" }
+        val transport = TusTransport(HttpClient(engine), "http://host/tus/") { Held.There("the-etag") }
 
         val outcome = transport.send(target, null, uploadBody(::bytes))
 

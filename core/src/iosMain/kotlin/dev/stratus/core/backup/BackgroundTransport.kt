@@ -55,13 +55,16 @@ class BackgroundTusTransport(
                 "the server would not start the upload",
             )) to 0L
         } else {
-            val offset = tus.offsetOf(handle)
-                // Gone: it finished, or twelve hours passed. Either way the
-                // next pass begins again, which is what the in-process one
-                // does with the same answer.
-                ?: return UploadOutcome.Interrupted(Resume(null, 0))
-            if (offset >= target.size) return UploadOutcome.Done(null)
-            handle to offset
+            when (val reached = tus.offsetOf(handle)) {
+                // Asked again and not taken from the answer above: a `HEAD`
+                // is where a server finishes what its `PATCH` could not.
+                TusProtocol.Reached.Gone -> return settled(held(dav, target))
+                is TusProtocol.Reached.Refused -> return reached.failed()
+                is TusProtocol.Reached.At -> {
+                    if (reached.offset >= target.size) return settled(held(dav, target))
+                    handle to reached.offset
+                }
+            }
         }
 
         val request = NSMutableURLRequest.requestWithURL(NSURL(string = at)).apply {

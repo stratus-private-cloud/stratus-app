@@ -4,6 +4,7 @@ import dev.stratus.core.backup.Resume
 import dev.stratus.core.backup.TusTransport
 import dev.stratus.core.backup.UploadOutcome
 import dev.stratus.core.backup.UploadTarget
+import dev.stratus.core.backup.held
 import dev.stratus.core.backup.negotiateTus
 import dev.stratus.core.backup.uploadBody
 import dev.stratus.core.dav.DavClient
@@ -82,7 +83,7 @@ class TusConformanceTest {
     fun sendsAWholeFileAndTheBytesAreThere() = runTest {
         folderExists()
         val endpoint = requireNotNull(negotiateTus(http, origin))
-        val transport = TusTransport(http, endpoint) { runCatching { dav.stat(it).etag }.getOrNull() }
+        val transport = TusTransport(http, endpoint) { held(dav, it) }
         val target = UploadTarget("$folder/whole.bin", bytes.size.toLong(), null)
 
         val outcome = transport.send(target, null, uploadBody(::source))
@@ -124,7 +125,7 @@ class TusConformanceTest {
         assertEquals(half.toString(), partial.headers["Upload-Offset"])
 
         // And now the client, told only where the upload lives.
-        val transport = TusTransport(http, endpoint) { runCatching { dav.stat(it).etag }.getOrNull() }
+        val transport = TusTransport(http, endpoint) { held(dav, it) }
         val outcome = transport.send(
             UploadTarget(path, bytes.size.toLong(), null),
             Resume(origin + handle, half.toLong()),

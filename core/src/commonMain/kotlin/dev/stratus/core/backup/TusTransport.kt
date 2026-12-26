@@ -26,8 +26,10 @@ import kotlinx.io.RawSource
  * of its answers decide the shape below:
  *
  * - **There is no "finish".** The file appears when the upload is as long as it
- *   said it would be, so done is `offset == size` and a later `HEAD` answering
- *   404 means *already there*, not *lost*.
+ *   said it would be, so a `PATCH` answered with `offset == size` is done. A
+ *   later `HEAD` is not: it answers 404 for an upload that finished, and the
+ *   full offset for one whose last step failed, so there the path is asked
+ *   ([settled], stratus-app#298).
  * - **A `PATCH` at the wrong offset is a 409**, which is exactly what a retry
  *   after a timeout produces. So resuming asks the server where it got to and
  *   never trusts what was recorded locally.
@@ -37,8 +39,8 @@ import kotlinx.io.RawSource
 class TusTransport(
     private val http: HttpClient,
     private val endpoint: String,
-    /** The ETag the file ends up with, which tus itself does not report. */
-    private val etagOf: suspend (path: String) -> String?,
+    /** Whether the file is there and with what ETag, neither of which tus itself reports. */
+    private val held: suspend (UploadTarget) -> Held,
 ) : Transport {
 
     // The same two requests the background transport makes, so neither can
@@ -60,17 +62,13 @@ class TusTransport(
                 append(target, handle, 0, body)
             } ?: UploadOutcome.Failed(FailureKind.Transient, "the server would not start the upload")
         } else {
-            when (val offset = tus.offsetOf(existing)) {
-                // Gone: either it finished and the file is there, or twelve hours
-                // passed. The ETag tells the two apart without guessing.
-                null -> etagOf(target.path)
-                    ?.let { UploadOutcome.Done(it) }
-                    ?: UploadOutcome.Interrupted(Resume(null, 0))
-
-                else -> if (offset >= target.size) {
-                    UploadOutcome.Done(etagOf(target.path))
+            when (val reached = tus.offsetOf(existing)) {
+                TusProtocol.Reached.Gone -> settled(held(target))
+                is TusProtocol.Reached.Refused -> reached.failed()
+                is TusProtocol.Reached.At -> if (reached.offset >= target.size) {
+                    settled(held(target))
                 } else {
-                    append(target, existing, offset, body)
+                    append(target, existing, reached.offset, body)
                 }
             }
         }
@@ -120,7 +118,8 @@ class TusTransport(
         // A conflict means the server is somewhere else than we thought, which a
         // timed-out retry produces. Ask rather than argue.
         if (response.status.value == 409) {
-            return UploadOutcome.Interrupted(Resume(handle, tus.offsetOf(handle) ?: 0))
+            val at = (tus.offsetOf(handle) as? TusProtocol.Reached.At)?.offset ?: 0
+            return UploadOutcome.Interrupted(Resume(handle, at))
         }
         if (!response.status.isTus()) {
             return UploadOutcome.Failed(TusProtocol.kindOf(response.status.value), "tus answered ${response.status.value}")
@@ -128,7 +127,9 @@ class TusTransport(
 
         val reached = response.headers[TusProtocol.UPLOAD_OFFSET]?.toLongOrNull() ?: from
         return if (reached >= target.size) {
-            UploadOutcome.Done(etagOf(target.path))
+            // The server's own word that it finished, so a file that cannot
+            // be asked about costs the ETag and nothing else.
+            UploadOutcome.Done((held(target) as? Held.There)?.etag)
         } else {
             UploadOutcome.Interrupted(Resume(handle, reached))
         }

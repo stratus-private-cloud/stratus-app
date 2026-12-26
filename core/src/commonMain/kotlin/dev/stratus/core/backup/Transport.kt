@@ -1,6 +1,7 @@
 package dev.stratus.core.backup
 
 import dev.stratus.core.dav.DavClient
+import dev.stratus.core.dav.DavError
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.RawSource
 import kotlinx.io.buffered
@@ -197,9 +198,7 @@ suspend fun transportFor(connection: Connection, baseUrl: String): Transport =
         ?.let { endpoint ->
             // tus reports no ETag, and the ETag is what makes a later check a
             // real check. One request per file buys it back.
-            TusTransport(connection.http, endpoint) { path ->
-                runCatching { connection.dav.stat(path).etag }.getOrNull()
-            }
+            TusTransport(connection.http, endpoint) { held(connection.dav, it) }
         }
         ?: PutTransport(connection.dav)
 
@@ -237,10 +236,46 @@ data class HandOverBudget(val files: Int, val bytes: Long) {
  * Null for anything else, a failure to ask included: then it is sent, which is
  * what would have happened without asking.
  */
-suspend fun alreadyThere(dav: DavClient, target: UploadTarget): UploadOutcome.Done? = try {
-    dav.stat(target.path).takeIf { !it.isDirectory && it.size == target.size }?.let { UploadOutcome.Done(it.etag) }
+suspend fun alreadyThere(dav: DavClient, target: UploadTarget): UploadOutcome.Done? =
+    (held(dav, target) as? Held.There)?.let { UploadOutcome.Done(it.etag) }
+
+/**
+ * Whether the server holds a file whole, which is three answers and not two
+ * (stratus-app#298): one that could not be asked is neither there nor
+ * missing, and read as either it settles a photograph nobody holds or sends
+ * again one that arrived.
+ */
+sealed interface Held {
+    /** A file of the size sent. [etag] where the server keeps one, which not every server does. */
+    data class There(val etag: String?) : Held
+    data object Missing : Held
+    data object Unknown : Held
+}
+
+suspend fun held(dav: DavClient, target: UploadTarget): Held = try {
+    val found = dav.stat(target.path)
+    if (!found.isDirectory && found.size == target.size) Held.There(found.etag) else Held.Missing
 } catch (e: CancellationException) {
     throw e
+} catch (_: DavError.NotFound) {
+    Held.Missing
 } catch (_: Exception) {
-    null
+    Held.Unknown
+}
+
+/**
+ * What an upload is worth once tus has stopped answering for it: one a `HEAD`
+ * reads as complete, or one that is gone.
+ *
+ * Neither says the file is there. A server whose last step failed still
+ * reports every byte received, and a 404 is an upload that finished as much
+ * as one that expired -- so the path is asked, and only a file settles it
+ * (stratus-app#298). Missing begins again, which the queue charges as an
+ * attempt because the offset did not move. Unknown keeps the handle: nothing
+ * was learned, so nothing is thrown away.
+ */
+fun settled(held: Held): UploadOutcome = when (held) {
+    is Held.There -> UploadOutcome.Done(held.etag)
+    Held.Missing -> UploadOutcome.Interrupted(Resume(null, 0))
+    Held.Unknown -> UploadOutcome.Failed(FailureKind.Transient, "could not ask whether the file arrived")
 }

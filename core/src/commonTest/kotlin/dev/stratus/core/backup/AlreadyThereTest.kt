@@ -46,4 +46,13 @@ class AlreadyThereTest {
         assertNull(alreadyThere(server(HttpStatusCode.NotFound), target), "nothing there")
         assertNull(alreadyThere(server(HttpStatusCode.InternalServerError), target), "a server that did not say")
     }
+
+    @Test
+    fun notThereAndNotAskedAreDifferentAnswers() = runTest {
+        // stratus-app#298: one begins an upload again and the other must not.
+        assertEquals(Held.Missing, held(server(HttpStatusCode.NotFound), target))
+        assertEquals(Held.Missing, held(server(HttpStatusCode.MultiStatus, size = 9), target))
+        assertEquals(Held.Unknown, held(server(HttpStatusCode.InternalServerError), target))
+        assertEquals(Held.There("e1"), held(server(HttpStatusCode.MultiStatus), target))
+    }
 }

@@ -238,6 +238,17 @@ Three things in that shape are worth keeping:
   `begin` and `offsetOf` -- still Ktor, still shared through `TusProtocol` --
   and the bytes are the third request. Nothing had to be taken apart.
 
+**A `HEAD` never settles an upload** (stratus-app#298). A `PATCH` answered
+with the whole length is the server's word that the file is there. A `HEAD`
+is not: it answers 404 for an upload that finished and for one that expired,
+and a server whose last step failed went on reporting every byte received
+(stratus-backend#656) -- which was settled as a photograph backed up, in a
+record that never forgets. So both transports ask the path, `held`, and it
+has three answers: there, missing, and could not be asked, which keeps the
+handle and decides nothing. For the same reason only a 404 or a 410 is an
+upload that is gone; a 500 is where a fixed server is finishing what its
+`PATCH` could not, and the next `HEAD` gets there.
+
 **And somebody has to start a pass.** The session finishes what it was given
 with the app dead; what still needs it awake is looking at the camera roll and
 queueing what is new. `BGProcessingTaskRequest` asks for that, and asks again

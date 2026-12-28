@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +48,9 @@ class CastConformanceTest {
     // collection it is in, which is what a signature is taken relative to
     // (stratus-backend#279).
     private val dav = DavClient(stratusHttpClient(CIO.create(), credentials), originOf(baseUrl))
-    private val links = ShareLinks(originOf(baseUrl), credentials)
+    // The key is the server's (stratus-backend#661), read the way the app reads it.
+    private val links = ShareLinks(originOf(baseUrl), credentials.username, dav.shareKey)
+        .also { runBlocking { dav.shareKey.load() } }
 
     /** No cookie and no Basic, which is a Chromecast's whole position. */
     private val television = HttpClient(CIO) { followRedirects = false }

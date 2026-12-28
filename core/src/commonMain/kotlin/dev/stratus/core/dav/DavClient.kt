@@ -1,5 +1,9 @@
 package dev.stratus.core.dav
 
+import dev.stratus.core.share.ShareKey
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import io.ktor.http.Headers
@@ -81,6 +85,30 @@ class DavClient(
             return withContext(Dispatchers.Default) { MultiStatus.parseInfo(body) }
         }
         throw response.toError(path)
+    }
+
+    /**
+     * The key this server signs share links with, read from its origin and
+     * kept: see [ShareKey]. Null from a server that is not a Stratus, and
+     * from one that could not be asked, which is asked again.
+     */
+    val shareKey = ShareKey(::readShareKey)
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private suspend fun readShareKey(): ByteArray? = try {
+        val response = http.request(url("/", collection = true)) {
+            method = PROPFIND
+            header(HttpHeaders.Depth, Depth.Zero.header)
+            contentType(ContentType.Application.Xml)
+            setBody(MultiStatus.shareKeyBody())
+        }
+        response.takeIf { it.status.value == 207 }?.bodyAsText()
+            ?.let(MultiStatus::parseShareKey)
+            ?.let { Base64.UrlSafe.decode(it.padEnd(it.length + (4 - it.length % 4) % 4, '=')) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun propfind(

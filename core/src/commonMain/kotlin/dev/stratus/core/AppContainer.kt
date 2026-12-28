@@ -36,12 +36,14 @@ import dev.stratus.core.media.memoryOn
 import dev.stratus.core.media.slideshow
 import dev.stratus.core.server.Server
 import dev.stratus.core.server.ServerStore
+import dev.stratus.core.net.Credentials
 import dev.stratus.core.net.DavProber
 import dev.stratus.core.net.TrustPolicy
 import dev.stratus.core.net.hostPortOf
 import dev.stratus.core.net.stratusHttpClient
 import dev.stratus.core.share.LinkSharing
 import dev.stratus.core.share.LinkSupport
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import dev.stratus.core.share.Sharing
 import dev.stratus.core.session.Ask
@@ -191,6 +193,17 @@ class AppContainer(
     }
 
     /**
+     * What signs links for the server, with its key asked for now so the
+     * first link does not wait on it. The key is the connection's, so every
+     * signer made here shares one.
+     */
+    private suspend fun linksFor(instance: Server, credentials: Credentials): ShareLinks {
+        val key = connections.to(instance)?.dav?.shareKey ?: ShareKey { null }
+        key.load()
+        return ShareLinks(instance.baseUrl, credentials.username, key)
+    }
+
+    /**
      * Casting for the server, or null when there is none. Built here because
      * only the composition root knows both the certificate it was trusted by
      * and the sender this phone has.
@@ -200,7 +213,7 @@ class AppContainer(
         val credentials = instances.credentials() ?: return null
         return CastController(
             caster = caster,
-            links = ShareLinks(instance.baseUrl, credentials),
+            links = linksFor(instance, credentials),
             // A television has nobody to ask about a certificate, so a server
             // vouched for by this device alone is one it cannot fetch from.
             certificateIsPinned = Url(instance.baseUrl).protocol.name == "https" &&
@@ -217,7 +230,7 @@ class AppContainer(
         val credentials = instances.credentials() ?: return null
         return MusicController(
             player,
-            ShareLinks(instance.baseUrl, credentials),
+            linksFor(instance, credentials),
             cover = { album -> thumbnails.cover(album, COVER_PIXELS) },
             trust = TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)]),
             scope = scope,
@@ -235,7 +248,7 @@ class AppContainer(
         val connection = connections.to(instance) ?: return null
         val library = MusicLibrary(
             connection.dav,
-            ShareLinks(instance.baseUrl, credentials),
+            linksFor(instance, credentials),
             cover = { album -> thumbnails.cover(album, COVER_PIXELS) },
             stratus = connection.dav.isStratusAtOrigin(),
             now = { getTimeMillis() / 1000 },
@@ -250,7 +263,7 @@ class AppContainer(
         val credentials = instances.credentials() ?: return null
         return VideoController(
             screen,
-            ShareLinks(instance.baseUrl, credentials),
+            linksFor(instance, credentials),
             TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)]),
         )
     }
@@ -307,7 +320,7 @@ class AppContainer(
             connection.dav,
             handoff,
             scope,
-            Sharing(ShareLinks(instance.baseUrl, credentials), sharing, linkSupportFor(instance)),
+            Sharing(linksFor(instance, credentials), sharing, linkSupportFor(instance)),
             floor,
             timeline,
             uploads = picked?.let { QueuedHandUploads(backup) },

@@ -435,11 +435,11 @@ A file's or a folder's menu makes a link anybody can open without an
 account -- a file, or a folder and what is under it -- for a day, a week, a
 month, or until you change your password.
 
-Nothing is asked of the server to make one: Stratus signs share links with a key
-derived from the password, so an app that holds the password can sign its own.
-Other WebDAV servers do not understand them, and the app finds that out by
-offering the link to the server before offering it to you -- so sharing and
-casting disappear rather than producing a URL nobody can open.
+No endpoint is asked to make one: Stratus hands the key it signs share links
+with to whoever signs in, as a WebDAV property of its root, so the app signs
+its own. A Stratus too old to have that property, and any other WebDAV server,
+answers no key -- so sharing, casting and playing in the app are not offered
+there rather than producing a URL nobody can open.
 Nothing is written down either, which is what the choice of lifetime is for.
 There is no list of what you have shared, no withdrawing one link on its own,
 and renaming a shared file breaks its link.

@@ -19,6 +19,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,7 +46,9 @@ class ShareConformanceTest {
     // (stratus-backend#279). The suite talks to the server the way the app
     // does, or it is proving something the app does not do.
     private val dav = DavClient(stratusHttpClient(CIO.create(), credentials), originOf(baseUrl))
-    private val links = ShareLinks(originOf(baseUrl), credentials)
+    // The key is the server's (stratus-backend#661), read the way the app reads it.
+    private val links = ShareLinks(originOf(baseUrl), credentials.username, dav.shareKey)
+        .also { runBlocking { dav.shareKey.load() } }
 
     /** Nothing at all: no cookie, no Basic, which is the visitor's whole position. */
     private val stranger = HttpClient(CIO) { followRedirects = false }

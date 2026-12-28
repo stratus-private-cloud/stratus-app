@@ -801,11 +801,23 @@ folder does work, and there is no trash anywhere in Stratus, so deletion asks
 first -- the same bargain the web UI already makes.
 
 **A link somebody without an account can open, minted here rather than asked
-for.** The server signs share links with a key derived from the password
-(stratus-backend#169), and this app holds that password -- so it can produce one
-itself, and no endpoint had to be invented for it. That is the difference
-between adding sharing and breaking the no-private-API rule, and it is worth
-noticing that the rule was what made the good design findable.
+for.** A Stratus signs share links with a key of its own
+(stratus-backend#169) and hands that key to whoever signs in, so this app
+produces a link itself and no endpoint had to be invented for making one.
+
+**The key is read, where it used to be derived** (stratus-backend#661). It was
+a function of the password alone, which the app holds -- and which let
+anybody handed a link test passwords against it. The server keys it with a
+secret of its own now and answers it as `share-key`, a property of its origin
+in the namespace `source` and `taken` are in, to a `PROPFIND` that names it.
+`ShareKey` is that read, one per connection and kept in memory: everything
+that signs shares it, so a read that failed for one screen is made good by the
+next, and a link the server refuses has the key asked for once more before
+the no is believed. **A server with no such property gets no links**, which
+is every server that is not a Stratus and what `LinkSupport` used to find out
+by being refused. **The app's own thumbnails are not signed** any more: they
+go out on the connection, which carries the credentials, so a grid waits on
+no key. A television's still are.
 
 The link is **the URL the browser is already looking at**, with a signature on
 it: there is one address per thing now, the WebDAV path and the web UI's being
@@ -832,8 +844,8 @@ would succeed everywhere and prove nothing.
 
 The cost is that two codebases in two languages have to agree on a token byte
 for byte with no shared artefact between them, which no unit test here can
-promise. So the format is pinned twice: against a golden value computed with an
-independent implementation, which fails in seconds, and against a real server in
+promise. So the format is pinned twice: against the key and the token the
+server's own `TestShareFormat` asserts, which fails in seconds, and against a real server in
 the conformance suite, which is what actually settles it. What is signed is the
 raw path; what travels is the encoded one, and a name with a space, an accent
 and an ampersand is in the conformance test for that reason.

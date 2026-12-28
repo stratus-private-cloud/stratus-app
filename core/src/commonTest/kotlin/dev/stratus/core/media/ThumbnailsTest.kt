@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private class MemoryStore : SecureStore {
@@ -74,11 +75,11 @@ class ThumbnailsTest {
         val thumbs = thumbnails { HttpStatusCode.OK to "jpeg" }
         assertEquals("jpeg", assertIs<Thumbnail.Picture>(thumbs.of("/files/a.jpg", 96)).bytes.decodeToString())
 
-        // Signed for now, not for the epoch: a token that expired in 1970 is a
-        // 403 from the share gate, which never looks at the credentials behind
-        // it -- so every picture in the picker was an icon (stratus-app#130).
-        val token = seen.single().url.parameters["k"]
-        assertEquals("${clock / 1000 + 86_400}", token?.split('.')?.get(4))
+        // Not signed: the request carries the credentials, and a signature
+        // would need the server's key first (stratus-backend#661). It was
+        // signed once, with a clock of zero, which the share gate refused
+        // before it looked at the credentials (stratus-app#130).
+        assertNull(seen.single().url.parameters["k"])
     }
 
     @Test

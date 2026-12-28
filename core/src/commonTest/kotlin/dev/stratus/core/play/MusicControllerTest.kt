@@ -4,6 +4,7 @@ import dev.stratus.core.dav.DavResource
 import dev.stratus.core.media.Thumbnail
 import dev.stratus.core.net.Credentials
 import dev.stratus.core.net.TrustPolicy
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,7 @@ private class FakePlayer : Player {
 class MusicControllerTest {
 
     private val player = FakePlayer()
-    private val links = ShareLinks("https://host/", Credentials("edu", "secret"))
+    private val links = ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 }))
     private val asked = mutableListOf<String>()
 
     private fun track(name: String, type: String? = "audio/flac") = DavResource(

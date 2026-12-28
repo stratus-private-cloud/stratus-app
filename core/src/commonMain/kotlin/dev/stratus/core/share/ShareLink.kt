@@ -1,7 +1,6 @@
 package dev.stratus.core.share
 
 import dev.stratus.core.crypto.hmacSha256
-import dev.stratus.core.net.Credentials
 import dev.stratus.core.net.originOf
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
@@ -21,27 +20,18 @@ enum class ShareLife(val seconds: Long?) {
 /**
  * Links a person without an account can open, signed here rather than asked for.
  *
- * The server stores nothing and derives its signing key from the password
- * (stratus-backend#169), and this app already holds that password -- so it can
- * mint its own links and no endpoint has to be invented for it. That is the
- * difference between sharing and a private API.
+ * The server stores nothing: a link is the URL with a signature on it
+ * (stratus-backend#169). The key it signs with is its own, and it hands it to
+ * whoever signs in ([ShareKey]) -- so this app mints its own links and no
+ * endpoint has to be invented for making one. Without a key, which is any
+ * server that is not a Stratus, there is no link.
  *
  * The format is the server's and has to stay byte for byte its equal, which is
  * not something a unit test can promise: `ShareConformanceTest` signs one here
  * and opens it there.
  */
 @OptIn(ExperimentalEncodingApi::class)
-class ShareLinks(private val baseUrl: String, credentials: Credentials) {
-
-    private val owner = credentials.username
-
-    // The same derivation as the session cookie's, with a context string of its
-    // own, so neither can ever be read as the other though one password is
-    // behind both.
-    private val key = hmacSha256(
-        credentials.password.encodeToByteArray(),
-        (CONTEXT + owner).encodeToByteArray(),
-    )
+class ShareLinks(private val baseUrl: String, private val owner: String, val key: ShareKey) {
 
     /**
      * The URL to send somebody, with a signature on it, or null when the path
@@ -56,10 +46,11 @@ class ShareLinks(private val baseUrl: String, credentials: Credentials) {
      */
     fun link(path: String, isDirectory: Boolean, life: ShareLife, nowEpochSeconds: Long): String? {
         val target = signable(path) ?: return null
+        val key = key.bytes ?: return null
         val deadline = life.seconds?.let { nowEpochSeconds + it } ?: 0L
         return URLBuilder(baseUrl).apply {
             appendPathSegments(path.trim('/').split('/'))
-            parameters.append(PARAM, token(target, isDirectory, deadline))
+            parameters.append(PARAM, token(key, target, isDirectory, deadline))
         }.buildString()
     }
 
@@ -100,21 +91,33 @@ class ShareLinks(private val baseUrl: String, credentials: Credentials) {
      */
     fun thumbnail(path: String, width: Int, life: ShareLife, nowEpochSeconds: Long): String? {
         val target = signable(path) ?: return null
+        val key = key.bytes ?: return null
         val deadline = life.seconds?.let { nowEpochSeconds + it } ?: 0L
-        return URLBuilder(originOf(baseUrl)).apply {
-            appendPathSegments(listOf(THUMBNAILS) + target.split('/'))
-            parameters.append(SIZE, width.toString())
-            parameters.append(PARAM, token(target, isDirectory = false, deadline = deadline))
+        return thumbnailAddress(target, width).apply {
+            parameters.append(PARAM, token(key, target, isDirectory = false, deadline = deadline))
         }.buildString()
     }
 
     /**
-     * `k1.<owner>.<path>.<f|d>.<deadline>.<signature>`, the three middle parts
+     * The same address with no signature on it, for a request that carries
+     * the credentials instead: the app's own grids, which have a connection
+     * and so need neither the key nor a clock.
+     */
+    fun thumbnailUnsigned(path: String, width: Int): String? =
+        signable(path)?.let { thumbnailAddress(it, width).buildString() }
+
+    private fun thumbnailAddress(target: String, width: Int) = URLBuilder(originOf(baseUrl)).apply {
+        appendPathSegments(listOf(THUMBNAILS) + target.split('/'))
+        parameters.append(SIZE, width.toString())
+    }
+
+    /**
+     * `k2.<owner>.<path>.<f|d>.<deadline>.<signature>`, the three middle parts
      * base64url without padding, and the signature over everything before it --
      * the version included, so a token of an older shape cannot be read as a
      * newer one.
      */
-    private fun token(target: String, isDirectory: Boolean, deadline: Long): String {
+    private fun token(key: ByteArray, target: String, isDirectory: Boolean, deadline: Long): String {
         val payload = listOf(
             VERSION,
             encode(owner.encodeToByteArray()),
@@ -129,8 +132,7 @@ class ShareLinks(private val baseUrl: String, credentials: Credentials) {
     private fun encode(bytes: ByteArray) = Base64.UrlSafe.encode(bytes).trimEnd('=')
 
     private companion object {
-        const val CONTEXT = "stratus share link v1\u0000"
-        const val VERSION = "k1"
+        const val VERSION = "k2"
         const val FILE = "f"
         const val SUBTREE = "d"
         const val THUMBNAILS = "thumb"

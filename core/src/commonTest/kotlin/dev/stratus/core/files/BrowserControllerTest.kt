@@ -6,6 +6,7 @@ import dev.stratus.core.net.Credentials
 import dev.stratus.core.share.LinkSharing
 import dev.stratus.core.share.LinkSupport
 import dev.stratus.core.share.ShareLife
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import dev.stratus.core.share.Sharing
 import io.ktor.client.HttpClient
@@ -100,7 +101,7 @@ class BrowserControllerTest {
             handoff,
             scope,
             Sharing(
-                ShareLinks("http://host/", Credentials("edu", "secret")),
+                ShareLinks("http://host/", "edu", ShareKey.of(ByteArray(32) { 1 })),
                 sheet,
                 links,
             ) { 1_700_000_000 },
@@ -552,7 +553,7 @@ class BrowserControllerTest {
         browser.sendFile(browser.state.value.entries.single())
         browser.settled()
 
-        val expected = ShareLinks("http://host/", Credentials("edu", "secret"))
+        val expected = ShareLinks("http://host/", "edu", ShareKey.of(ByteArray(32) { 1 }))
             .link("/files/a.txt", isDirectory = false, life = ShareLife.AWeek, nowEpochSeconds = 1_700_000_000)
         assertEquals(listOf(expected), handoff.links)
     }

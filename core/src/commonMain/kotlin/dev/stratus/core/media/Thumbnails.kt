@@ -4,7 +4,6 @@ import dev.stratus.core.dav.DavResource
 import dev.stratus.core.backup.Connections
 import dev.stratus.core.dav.DavPath
 import dev.stratus.core.server.ServerStore
-import dev.stratus.core.share.ShareLife
 import dev.stratus.core.share.ShareLinks
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -57,8 +56,8 @@ sealed interface Thumbnail {
  *
  * **It remembers what it was given**, up to [keepBytes] of JPEG, so that
  * scrolling back over a grid draws from memory rather than asking again. The
- * address is signed per second, so nothing below this -- no HTTP cache --
- * could ever have recognised a second request as the first. Keyed by the
+ * address was signed per second when this was written, so nothing below
+ * this -- no HTTP cache -- could have recognised a second request as the first. Keyed by the
  * file's ETag where the listing gave one, so an overwrite is a new picture.
  *
  * It is the one piece here that knows it may be talking to a Stratus, and it
@@ -95,8 +94,10 @@ class Thumbnails(
         left()?.let { return it }
         val credentials = instances.credentials() ?: return Thumbnail.None
         val connection = connections.to(instance) ?: return Thumbnail.None
-        val url = ShareLinks(instance.baseUrl, credentials)
-            .thumbnail(path, width, ShareLife.ADay, now() / 1000) ?: return Thumbnail.None
+        // Not signed: the request carries the credentials, so it needs no
+        // key from the server and no clock to have expired by.
+        val url = ShareLinks(instance.baseUrl, credentials.username, connection.dav.shareKey)
+            .thumbnailUnsigned(path, width) ?: return Thumbnail.None
         return slots.withPermit {
             // Asked again in here because waiting for a permit is where most of
             // a bound grid's requests spend their time, and the door may have

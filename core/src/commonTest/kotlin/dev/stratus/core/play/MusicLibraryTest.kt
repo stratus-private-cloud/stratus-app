@@ -3,6 +3,7 @@ package dev.stratus.core.play
 import dev.stratus.core.dav.DavClient
 import dev.stratus.core.media.Thumbnail
 import dev.stratus.core.net.Credentials
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -73,7 +74,7 @@ class MusicLibraryTest {
             ),
             "https://host/",
         ),
-        ShareLinks("https://host/", Credentials("edu", "secret")),
+        ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 })),
         cover = { album -> covers += album; Thumbnail.Picture(byteArrayOf(7)) },
         stratus = stratus,
         now = { 1_700_000_000 },

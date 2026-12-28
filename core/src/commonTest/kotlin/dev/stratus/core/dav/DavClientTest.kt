@@ -240,4 +240,42 @@ class DavClientTest {
         assertEquals("1.2.3", client.stratusVersion())
         assertEquals(2, asked)
     }
+
+    @Test
+    fun theShareKeyIsAPropertyOfTheOriginAskedForByName() = runTest {
+        // stratus-backend#661: the key links are signed with is the server's
+        // to hand out, and it answers it only to a PROPFIND that names it.
+        var asked = 0
+        val engine = MockEngine { request ->
+            asked++
+            lastRequest = request
+            respond(
+                """<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/</D:href><D:propstat><D:prop>""" +
+                    """<share-key xmlns="https://github.com/C0piIot/stratus">AQEB</share-key>""" +
+                    """</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>""",
+                HttpStatusCode.MultiStatus,
+            )
+        }
+        val client = DavClient(HttpClient(engine), "http://host/")
+
+        assertEquals(listOf<Byte>(1, 1, 1), client.shareKey.load()?.toList())
+        client.shareKey.load()
+        assertEquals(1, asked, "a key in hand was asked for again")
+        assertEquals("PROPFIND", lastRequest?.method?.value)
+        assertEquals("0", lastRequest?.headers?.get("Depth"))
+        assertTrue("share-key" in lastRequest!!.sentBody(), "the property was not named")
+    }
+
+    @Test
+    fun aServerWithNoShareKeyAnswersNone() = runTest {
+        // Any other WebDAV server: a 404 propstat, or no multistatus at all.
+        val absent = clientAnswering(
+            HttpStatusCode.MultiStatus,
+            """<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/</D:href><D:propstat><D:prop>""" +
+                """<share-key xmlns="https://github.com/C0piIot/stratus"/>""" +
+                """</D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>""",
+        )
+        assertNull(absent.shareKey.load())
+        assertNull(clientAnswering(HttpStatusCode.MethodNotAllowed).shareKey.load())
+    }
 }

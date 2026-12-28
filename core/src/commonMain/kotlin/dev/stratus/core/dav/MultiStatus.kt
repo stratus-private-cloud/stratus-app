@@ -45,6 +45,8 @@ internal object MultiStatus {
         )
     }
 
+    private const val SHARE_KEY = "share-key"
+
     /** The properties of [MediaInfo], in the order they are asked for. */
     private val INFO = listOf("taken", "width", "height", "camera", "location", "place", "duration")
 
@@ -53,6 +55,34 @@ internal object MultiStatus {
         append("<propfind xmlns=\"DAV:\"><prop>")
         for (name in INFO) append("<").append(name).append(" xmlns=\"").append(STRATUS).append("\"/>")
         append("</prop></propfind>")
+    }
+
+    /** Asks for the key share links are signed with, by name: it is answered no other way. */
+    fun shareKeyBody(): String =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+            "<propfind xmlns=\"DAV:\"><prop><$SHARE_KEY xmlns=\"$STRATUS\"/></prop></propfind>"
+
+    /** The first response's share key as the server wrote it, or null where it answered none. */
+    fun parseShareKey(xml: String): String? {
+        val found = mutableMapOf<String, String>()
+        try {
+            val reader = xmlStreaming.newReader(xml)
+            while (reader.hasNext()) {
+                if (reader.next() == EventType.START_ELEMENT && reader.isDav("response")) {
+                    reader.eachChild { ns, name ->
+                        if (ns == DAV && name == "propstat") {
+                            reader.readInfoPropstat(found, listOf(SHARE_KEY))
+                        } else {
+                            reader.skipElement()
+                        }
+                    }
+                    break
+                }
+            }
+        } catch (e: Exception) {
+            throw DavError.Malformed(e.message ?: "invalid XML")
+        }
+        return found[SHARE_KEY]
     }
 
     /**
@@ -89,13 +119,13 @@ internal object MultiStatus {
         )
     }
 
-    private fun XmlReader.readInfoPropstat(into: MutableMap<String, String>) {
+    private fun XmlReader.readInfoPropstat(into: MutableMap<String, String>, names: List<String> = INFO) {
         val values = mutableMapOf<String, String>()
         var usable = false
         eachChild { ns, name ->
             when {
                 ns == DAV && name == "prop" -> eachChild { propNs, prop ->
-                    if (propNs == STRATUS && prop in INFO) {
+                    if (propNs == STRATUS && prop in names) {
                         textOfElement().trim().takeIf { it.isNotEmpty() }?.let { values[prop] = it }
                     } else {
                         skipElement()

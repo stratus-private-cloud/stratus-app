@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 # CI for reasons belonging to another repo, and the two tests that pin current
 # server limitations would flip without anybody deciding to look. Bumping this
 # is a commit, which is the point.
-IMAGE="${BACKEND_IMAGE:-ghcr.io/stratus-private-cloud/stratus-backend@sha256:34bc1a962ab4c9fb16a45a2eb7c8d2ae4645701c2554111d812837bb066c9201}"
+IMAGE="${BACKEND_IMAGE:-ghcr.io/stratus-private-cloud/stratus-backend@sha256:f33b48d264a8289f3b72715c58b498cd2a7bfeaa271697806d8b9fd719963f7d}"
 
 DAV_USER="${DAV_USER:-conformance}"
 DAV_PASS="${DAV_PASS:-conformance-secret}"

@@ -3,6 +3,7 @@ package dev.stratus.core.cast
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.net.Credentials
 import dev.stratus.core.share.LinkSupport
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -45,7 +46,7 @@ class CastControllerTest {
 
     // The origin, as sign-in settles on it, with paths under the files
     // collection -- which is what a signature is relative to.
-    private val links = ShareLinks("https://host/", Credentials("edu", "secret"))
+    private val links = ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 }))
     private val caster = FakeCaster()
 
     /**

@@ -1,6 +1,6 @@
 package dev.stratus.core.share
 
-import dev.stratus.core.net.Credentials
+import kotlinx.coroutines.test.runTest
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
@@ -12,7 +12,13 @@ class ShareLinkTest {
 
     // The origin, because that is what sign-in settles on now: a Stratus is
     // one WebDAV namespace from its root (stratus-backend#279).
-    private val links = ShareLinks("https://host/", Credentials("edu", "secret"))
+    // The key and the token stratus-backend's TestShareFormat pins, so the
+    // two repositories assert one pair of values (stratus-backend#661).
+    private val key = ShareKey.of(unpadded("dD_qXqIOb1_kRjaCw8T3sitjg8x2ObpreETvRl2S7bI"))
+    private val links = ShareLinks("https://host/", "edu", key)
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun unpadded(text: String) = Base64.UrlSafe.decode(text.padEnd(text.length + (4 - text.length % 4) % 4, '='))
 
     /** A link for a path that can have one, which every case here uses. */
     private fun link(path: String, isDirectory: Boolean = false, life: ShareLife = ShareLife.Forever, now: Long = 0) =
@@ -29,16 +35,15 @@ class ShareLinkTest {
 
     @Test
     fun signsWhatAnIndependentImplementationSigns() {
-        // Computed with Python's hmac and base64 rather than by running this
-        // code: a golden value this implementation agreed with is worth nothing.
-        // The conformance suite proves the server agrees too; this catches the
+        // The server's own golden value, from its TestShareFormat: a value
+        // this implementation agreed with by itself is worth nothing. The
+        // conformance suite proves a real server agrees too; this catches the
         // same mistake in seconds instead of needing a container.
         //
-        // Unchanged by the move to the origin, and that is the point of the
-        // whole exercise: the URL grew a `files/` and the signature did not,
-        // because the server signs the row.
+        // The URL carries `files/` and the signature does not, because the
+        // server signs the row.
         val url = link("/files/album/a b.jpg")
-        assertEquals("k1.ZWR1.YWxidW0vYSBiLmpwZw.f.0.gmeIwaQGF0_j40VunU4k8hYm-ztH1O1kaT3NL8R-sDE", tokenOf(url))
+        assertEquals("k2.ZWR1.YWxidW0vYSBiLmpwZw.f.0.KVlOcZmOa5GHCwbAfX0YJ7q-jfc7ap6HhnjcBfBAqbo", tokenOf(url))
     }
 
     @Test
@@ -103,17 +108,43 @@ class ShareLinkTest {
 
     @Test
     fun aPortThatIsNotTheDefaultSurvives() {
-        val other = ShareLinks("http://192.168.1.10:8080/", Credentials("edu", "secret"))
+        val other = ShareLinks("http://192.168.1.10:8080/", "edu", ShareKey.of(ByteArray(32) { 1 }))
         val url = requireNotNull(other.link("/files/a", false, ShareLife.Forever, 0))
         assertTrue(url.startsWith("http://192.168.1.10:8080/files/a?"), "was $url")
     }
 
     @Test
-    fun anotherPasswordSignsSomethingElseEntirely() {
-        // The property the whole thing rests on, and the reason changing the
-        // password withdraws every link ever sent.
-        val moved = ShareLinks("https://host/", Credentials("edu", "other"))
+    fun anotherKeySignsSomethingElseEntirely() {
+        // The server keys it with its password, so changing that changes the
+        // key, which is what withdraws every link ever sent.
+        val moved = ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 2 }))
         assertTrue(tokenOf(link("/files/a")) != tokenOf(requireNotNull(moved.link("/files/a", false, ShareLife.Forever, 0))))
+    }
+
+    @Test
+    fun withNoKeyThereIsNoLink() {
+        // Any server that is not a Stratus, and a Stratus not yet asked: a
+        // link signed with a guess would be a dead one handed to somebody.
+        val keyless = ShareLinks("https://host/", "edu", ShareKey { null })
+        assertNull(keyless.link("/files/a", false, ShareLife.Forever, 0))
+        assertNull(keyless.thumbnail("/files/a.jpg", 300, ShareLife.ADay, 0))
+    }
+
+    @Test
+    fun aKeyIsAskedForUntilThereIsOneAndRenewedOnRequest() = runTest {
+        var asked = 0
+        val answers = listOf(null, ByteArray(32) { 1 }, ByteArray(32) { 1 }, ByteArray(32) { 2 }, null)
+        val key = ShareKey { answers[asked++] }
+
+        assertNull(key.load(), "a server that could not be asked")
+        assertEquals(1, key.load()?.first()?.toInt())
+        key.load()
+        assertEquals(2, asked, "a key in hand was asked for again")
+
+        assertEquals(false, key.renew(), "the same key is not a change")
+        assertEquals(true, key.renew())
+        assertEquals(false, key.renew(), "a server that could not be asked changed the key")
+        assertEquals(2, key.bytes?.first()?.toInt())
     }
 
     @Test

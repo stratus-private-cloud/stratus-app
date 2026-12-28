@@ -29,8 +29,16 @@ class Sharing(
         // A path the server cannot sign for -- one of the generated
         // collections, which have no rows behind them. Refused here rather
         // than by a round trip that would come back saying the same thing.
-        val link = links.link(target.path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
-        val answer = support.honours(link)
+        links.key.load()
+        var link = links.link(target.path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
+        var answer = support.honours(link)
+        // A refusal may be about the key and not the link: a server whose
+        // database was started over signs with a new one. Asked for again,
+        // once, before the no is believed.
+        if (answer == LinkAnswer.Refused && links.key.renew()) {
+            link = links.link(target.path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
+            answer = support.honours(link)
+        }
         if (answer == LinkAnswer.Honoured) sheet.offer(link, target.name)
         return answer
     }
@@ -42,6 +50,7 @@ class Sharing(
      */
     suspend fun linkFor(target: DavResource, life: ShareLife): String? {
         if (!offered) return null
+        links.key.load()
         val link = links.link(target.source ?: target.path, target.isDirectory, life, now()) ?: return null
         return link.takeIf { support.honours(it) == LinkAnswer.Honoured }
     }

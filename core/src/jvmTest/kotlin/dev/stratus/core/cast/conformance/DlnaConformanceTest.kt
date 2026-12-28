@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +48,9 @@ class DlnaConformanceTest {
         System.getenv("STRATUS_TEST_PASS") ?: "conformance-secret",
     )
     private val dav = DavClient(stratusHttpClient(CIO.create(), credentials), originOf(baseUrl))
-    private val links = ShareLinks(originOf(baseUrl), credentials)
+    // The key is the server's (stratus-backend#661), read the way the app reads it.
+    private val links = ShareLinks(originOf(baseUrl), credentials.username, dav.shareKey)
+        .also { runBlocking { dav.shareKey.load() } }
     private val control = DlnaControl(HttpClient(CIO))
 
     private val root = "/files/dlna-${Random.nextLong().toULong().toString(16)}"

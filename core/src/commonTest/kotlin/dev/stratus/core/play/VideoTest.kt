@@ -3,6 +3,7 @@ package dev.stratus.core.play
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.net.Credentials
 import dev.stratus.core.net.TrustPolicy
+import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +12,7 @@ import kotlin.test.assertTrue
 
 class VideoTest {
 
-    private val links = ShareLinks("https://host/", Credentials("edu", "secret"))
+    private val links = ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 }))
 
     private fun film(name: String, type: String? = null) = DavResource(
         path = "/videos/2024/06/$name",

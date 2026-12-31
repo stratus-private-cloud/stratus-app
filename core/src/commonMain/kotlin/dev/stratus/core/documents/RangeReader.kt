@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 import kotlinx.io.readByteArray
 
 /**
@@ -67,49 +68,64 @@ class RangeReader(
     }
 
     private suspend fun serve() {
-        var pending: Ask? = null
-        while (true) {
-            val first = pending ?: asks.receive()
-            pending = null
-            var seeked: Ask? = null
-            try {
-                open(first.offset) { channel ->
-                    var pos = first.offset
-                    var current: Ask? = first
-                    while (true) {
-                        val ask = current ?: break
-                        // Not where the last read ended: leave the block, which
-                        // closes the response, and open another from there.
-                        if (ask.offset != pos) {
-                            seeked = ask
-                            break
+        // Taken off the queue and not answered yet. Whatever ends a request,
+        // or the reader, owes this one a reply: an error went to the ask that
+        // opened the request instead, which had its bytes already, and the one
+        // waiting waited for ever (stratus-app#304).
+        var waiting: Ask? = null
+        try {
+            while (true) {
+                val first = waiting ?: asks.receive().also { waiting = it }
+                try {
+                    open(first.offset) { channel ->
+                        var pos = first.offset
+                        while (true) {
+                            val ask = waiting ?: asks.receive().also { waiting = it }
+                            // Not where the last read ended: leave the block, which
+                            // closes the response, and open another from there.
+                            if (ask.offset != pos) break
+                            val bytes = channel.take(ask.length)
+                            pos += bytes.size
+                            waiting = null
+                            ask.reply.complete(bytes)
                         }
-                        val bytes = channel.take(ask.length)
-                        pos += bytes.size
-                        ask.reply.complete(bytes)
-                        current = asks.receive()
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ClosedReceiveChannelException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Whoever was waiting hears about it, and the next ask opens a
+                    // request of its own: a reader that gave up for good would turn
+                    // one dropped connection into a file nothing can read again.
+                    waiting?.reply?.completeExceptionally(e)
+                    waiting = null
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ClosedReceiveChannelException) {
-                throw e
-            } catch (e: Exception) {
-                // Whoever was waiting hears about it, and the next ask opens a
-                // request of its own: a reader that gave up for good would turn
-                // one dropped connection into a file nothing can read again.
-                first.reply.completeExceptionally(e)
             }
-            pending = seeked
+        } finally {
+            // Closed here as well, for a scope that ended with no close(): an
+            // ask sent after this would have nobody to answer it.
+            asks.close()
+            val closed = IOException("the reader was closed")
+            waiting?.reply?.completeExceptionally(closed)
+            while (true) {
+                val left = asks.tryReceive().getOrNull() ?: break
+                left.reply.completeExceptionally(closed)
+            }
         }
     }
 
-    /** Up to [length] bytes, which is fewer only where the body ends. */
+    /**
+     * [length] bytes, which [read] has already kept inside the file. A body
+     * that ends before them is a connection that dropped, and Ktor reports one
+     * it finds already closed as an empty read and not as an error -- which
+     * would reach the reader as the end of the file.
+     */
     private suspend fun ByteReadChannel.take(length: Int): ByteArray {
         var got = ByteArray(0)
         while (got.size < length) {
             val piece = readRemaining((length - got.size).toLong()).readByteArray()
-            if (piece.isEmpty()) break
+            if (piece.isEmpty()) throw IOException("the response ended ${length - got.size} bytes early")
             got = if (got.isEmpty()) piece else got + piece
         }
         return got

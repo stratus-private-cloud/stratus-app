@@ -69,7 +69,11 @@ class IosPlayer : Player {
     init {
         NSNotificationCenter.defaultCenter.addObserverForName(
             AVPlayerItemDidPlayToEndTimeNotification, `object` = null, queue = NSOperationQueue.mainQueue,
-        ) { _ -> if (index + 1 < queue.size) load(index + 1) else finish() }
+        ) { note ->
+            // Asked of every player in the process, so a film ending on the video screen says it too.
+            if (note?.`object` != player.currentItem) return@addObserverForName
+            if (index + 1 < queue.size) load(index + 1) else finish()
+        }
 
         // Twice a second: what the mini player and the lock screen show.
         player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(0.5, 1000), queue = null) { _ -> publish() }

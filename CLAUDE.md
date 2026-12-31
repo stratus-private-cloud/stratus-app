@@ -304,6 +304,10 @@ keeping all of this on the phone, which is the other half of the same decision:
 there is no marker written into somebody's tree and nothing asked of the server
 that WebDAV does not already answer.
 
+**A file sent by hand settles nothing** (stratus-app#306). Nothing settled is
+what says a phone is cold, and it did settle once: reinstall, share one PDF,
+turn the backup on, and the walk never ran -- the camera roll went up again.
+
 **Three rules, and `BackupRulesTest` is where they are stated.** Deleting a
 photograph on the phone does not delete it on the server; deleting a file on the
 server does not delete it on the phone; and a file deleted on the server is not

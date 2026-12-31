@@ -145,7 +145,12 @@ before the bytes asked for is an error too, because Ktor reports a channel it
 finds closed as an empty read, which would look like the end of the file.
 
 Writing is the other way round and has to be: whoever holds the descriptor
-seeks in it, so the bytes land in the cache first and go out on close.
+seeks in it, so the bytes land in the cache first and go out on close. The
+close is heard on a thread of its own, since on the readers' a large save
+froze every open document for as long as its `PUT` took; a descriptor closed
+with an error uploads nothing, because what a writer that died left behind
+would replace the whole file; and a refused upload is a logged line, with
+nobody left to tell (stratus-app#305).
 
 **iOS gets the same thing through a File Provider extension** (stratus-app#105),
 and the split paid for itself: `DocumentTree` came over whole and the only

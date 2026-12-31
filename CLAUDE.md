@@ -137,6 +137,13 @@ request per four-kilobyte read would be worse than downloading the file. What
 it costs is a connection held open while the reader is idle, which is the
 right way round for a paused film.
 
+**Every read it takes is answered** (stratus-app#304): a failure goes to the
+read that was waiting, not the one that opened the request, and closing fails
+whatever is still queued. A read left unanswered blocks the one thread the
+provider reads on, so every open document stalls with it. A body that ends
+before the bytes asked for is an error too, because Ktor reports a channel it
+finds closed as an empty read, which would look like the end of the file.
+
 Writing is the other way round and has to be: whoever holds the descriptor
 seeks in it, so the bytes land in the cache first and go out on close.
 

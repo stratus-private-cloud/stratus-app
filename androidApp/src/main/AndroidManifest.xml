@@ -29,8 +29,8 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <!-- Rotating or switching theme recomposes instead of making the
-             activity again: the controllers hold running work -- a download,
-             a cast -- that no saved state could carry (stratus-app#302). -->
+             activity again: the controllers hold running work, a download or
+             a cast, that no saved state could carry (stratus-app#302). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -424,6 +424,12 @@ That gives two requirements on how files are named and checked:
 - **Android OEM battery managers** will kill background work regardless of
   correctness. The mitigation is a foreground service during transfers and
   telling the user plainly when their manufacturer is the problem.
+- **On Android a rotation does not make the activity again** (stratus-app#302):
+  `MainActivity` declares `configChanges` and Compose recomposes. The
+  controllers live in the composition and hold running work, a download or a
+  cast, which no `rememberSaveable` could carry, so a rotation used to land on
+  the root with both lost. A process killed in the background still does.
+  `turningThePhoneStaysInTheFolder` guards it.
 - **Photo library permissions are scrutinised by both stores.** Full-library read
   access is the whole point of the app and has to be justified as such; the
   user-mediated photo pickers both platforms push instead cannot express

@@ -96,7 +96,7 @@ class AndroidAssetSource(private val context: Context) : AssetSource {
         }
 
     // Something in the system's trash is not listed, so it counts as gone.
-    override suspend fun has(localId: String): Boolean =
+    override suspend fun holds(localId: String): Boolean =
         withContext(Dispatchers.IO) {
             var found = false
             query(arrayOf(ID), "$ID = ?", arrayOf(localId)) { found = true }

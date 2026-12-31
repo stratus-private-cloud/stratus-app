@@ -93,7 +93,7 @@ interface AssetSource {
      * is tried, and the queue has to be able to tell that from a bad night
      * (stratus-app#307). True where a platform cannot say.
      */
-    suspend fun has(localId: String): Boolean = true
+    suspend fun holds(localId: String): Boolean = true
 
     /**
      * The bytes of one part, skipping the first [from] of them.

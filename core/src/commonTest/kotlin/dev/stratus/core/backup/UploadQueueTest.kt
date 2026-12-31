@@ -16,7 +16,7 @@ private class FakeAssets(private val bytes: ByteArray = ByteArray(100)) : AssetS
     val deleted = mutableSetOf<String>()
     var access = MediaAccess.Full
     override suspend fun access() = access
-    override suspend fun has(localId: String) = localId !in deleted
+    override suspend fun holds(localId: String) = localId !in deleted
     override suspend fun sources(): List<MediaSource> = emptyList()
     override suspend fun assets(from: Set<String>, addedAfterEpochMs: Long): List<Asset> = emptyList()
     override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource {

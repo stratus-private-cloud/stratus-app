@@ -192,7 +192,7 @@ class UploadQueue(
     private suspend fun deleted(upload: PendingUpload): Boolean =
         upload.origin == Origin.Library &&
             source.access() == MediaAccess.Full &&
-            !source.has(upload.localId)
+            !source.holds(upload.localId)
 
     /** Not settled: it never arrived, so one that comes back is owed again. */
     private suspend fun drop(upload: PendingUpload): QueueStep {

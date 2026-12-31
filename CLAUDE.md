@@ -1339,7 +1339,7 @@ no test can watch it. So it decides nothing, and all of this lives in
 - **A photograph deleted from the phone while it waited is dropped**
   (stratus-app#307), not retried: it failed every hour for ever and the backup
   never said it had finished. Asked only after a failure
-  (`AssetSource.has`), only with the whole library in view, and never
+  (`AssetSource.holds`), only with the whole library in view, and never
   settled, since it never arrived. What that costs: one put back from the
   phone's own trash afterwards is behind the mark and waits for **Check
   everything again**.

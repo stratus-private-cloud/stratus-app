@@ -12,13 +12,17 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DlnaCasterTest {
 
     private val film = CastItem(
@@ -32,6 +36,9 @@ class DlnaCasterTest {
         "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\nUSN: uuid:tv::x\r\n\r\n"
 
     /** A renderer that plays [sink], and remembers which actions it was sent. */
+    private var transport = "PAUSED_PLAYBACK"
+    private var switchedOff = false
+
     private fun renderer(sink: String, actions: MutableList<String>) = DlnaControl(
         HttpClient(
             MockEngine { request ->
@@ -42,6 +49,7 @@ class DlnaCasterTest {
                         "<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/cm</controlURL></service>" +
                         "</serviceList></device></root>"
                     else -> {
+                        if (switchedOff) throw kotlinx.io.IOException("no route to host")
                         val action = request.headers["SOAPACTION"].orEmpty().substringAfter('#').trimEnd('"')
                         // Asking where it is happens every second, so it is not an action worth listing.
                         if (action !in setOf("GetPositionInfo", "GetTransportInfo", "GetVolume")) {
@@ -49,7 +57,7 @@ class DlnaCasterTest {
                         }
                         "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:R xmlns:u=\"urn:x\">" +
                             "<Sink>$sink</Sink><RelTime>0:01:05</RelTime><TrackDuration>0:03:40.000</TrackDuration>" +
-                            "<CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState><CurrentVolume>35</CurrentVolume>" +
+                            "<CurrentTransportState>$transport</CurrentTransportState><CurrentVolume>35</CurrentVolume>" +
                             "</u:R></s:Body></s:Envelope>"
                     }
                 }
@@ -152,6 +160,47 @@ class DlnaCasterTest {
         assertTrue("<Target>0:01:30</Target>" in actions[4])
 
         caster.stop()
+        assertEquals(null, caster.playback.value)
+    }
+
+    // stratus-app#308: nothing ended a cast but Stop, so the poll outlived the film.
+    @Test
+    fun aRendererThatStoppedEndsTheCastWithoutBeingToldToStop() = runTest {
+        val actions = mutableListOf<String>()
+        val relay = FakeRelay()
+        val caster = DlnaCaster({ _, _, heard -> heard(answer) }, renderer("http-get:*:*:*", actions), backgroundScope, relay)
+        caster.startDiscovery()
+        val tv = caster.devices.first { it.isNotEmpty() }.single()
+        caster.stopDiscovery()
+        transport = "PLAYING"
+        caster.play(tv, film)
+        caster.playback.first { it != null }
+
+        val ended = async { caster.ended.first() }
+        runCurrent()
+        transport = "STOPPED"
+        ended.await()
+
+        assertEquals(null, caster.playback.value)
+        assertTrue(relay.withdrawn, "the relay outlived the film")
+        assertTrue(actions.none { it.startsWith("Stop") }, "a renderer that had stopped was told to")
+    }
+
+    @Test
+    fun aRendererThatWentAwayEndsTheCast() = runTest {
+        val caster = DlnaCaster({ _, _, heard -> heard(answer) }, renderer("http-get:*:*:*", mutableListOf()), backgroundScope)
+        caster.startDiscovery()
+        val tv = caster.devices.first { it.isNotEmpty() }.single()
+        caster.stopDiscovery()
+        transport = "PLAYING"
+        caster.play(tv, film)
+        caster.playback.first { it != null }
+
+        val ended = async { caster.ended.first() }
+        runCurrent()
+        switchedOff = true
+        ended.await()
+
         assertEquals(null, caster.playback.value)
     }
 

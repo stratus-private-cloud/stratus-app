@@ -2,12 +2,14 @@ package dev.stratus.core.cast
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -32,6 +34,8 @@ class Casters(parts: List<Caster>, scope: CoroutineScope) : Caster {
     /** The sender that is playing says where it has got to, and nobody else does. */
     override val playback: StateFlow<Playback?> =
         playing.flatMapLatest { it?.playback ?: flowOf(null) }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val ended: Flow<Unit> = this.parts.map { it.ended }.merge()
 
     override fun startDiscovery() = parts.forEach { it.startDiscovery() }
     override fun stopDiscovery() = parts.forEach { it.stopDiscovery() }

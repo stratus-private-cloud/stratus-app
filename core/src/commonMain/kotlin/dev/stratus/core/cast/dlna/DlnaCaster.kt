@@ -11,8 +11,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -50,6 +53,9 @@ class DlnaCaster(
 
     private val where = MutableStateFlow<Playback?>(null)
     override val playback: StateFlow<Playback?> = where.asStateFlow()
+
+    private val over = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val ended: Flow<Unit> = over.asSharedFlow()
 
     /**
      * Searches again every few seconds for as long as somebody is choosing:
@@ -174,20 +180,42 @@ class DlnaCaster(
         watching?.cancel()
         watching = scope.launch {
             val volume = quietly { control.currentVolume(renderer) }
+            var stopped = 0
+            var silent = 0
             while (isActive) {
-                val (position, duration) = quietly { control.position(renderer) } ?: (null to null)
+                val at = quietly { control.position(renderer) }
                 val state = quietly { control.transportState(renderer) }
-                if (position != null) {
+                at?.first?.let { position ->
                     where.value = Playback(
                         positionSeconds = position,
-                        durationSeconds = duration,
+                        durationSeconds = at.second,
                         paused = state == "PAUSED_PLAYBACK",
                         volume = where.value?.volume ?: volume,
                     )
                 }
+                // The loop had no way out (stratus-app#308): a film that ran
+                // out, or a television switched off, was asked where it was
+                // twice a second for as long as the app lived. Twice in a row,
+                // since a renderer may say STOPPED for a moment between
+                // accepting a link and playing it.
+                stopped = if (state == "STOPPED" || state == "NO_MEDIA_PRESENT") stopped + 1 else 0
+                silent = if (at == null && state == null) silent + 1 else 0
+                if (stopped >= STOPPED_POLLS || silent >= SILENT_POLLS) {
+                    finished()
+                    return@launch
+                }
                 delay(POLL_MS)
             }
         }
+    }
+
+    /** As [stop], without telling a renderer that has stopped, or gone, to stop. */
+    private suspend fun finished() {
+        watching = null
+        playing = null
+        where.value = null
+        quietly { relay?.withdraw() }
+        over.tryEmit(Unit)
     }
 
     /** A renderer refusing or gone is a control that did nothing, not a crash. */
@@ -218,5 +246,7 @@ class DlnaCaster(
         const val LISTEN_MS = 3_000L
         const val AGAIN_MS = 5_000L
         const val POLL_MS = 1_000L
+        const val STOPPED_POLLS = 2
+        const val SILENT_POLLS = 15
     }
 }

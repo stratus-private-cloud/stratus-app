@@ -30,7 +30,10 @@ import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -114,6 +117,16 @@ class GoogleCaster(private val context: Context) : Caster {
             val status = client?.mediaStatus ?: return
             val idle = if (status.playerState == MediaStatus.PLAYER_STATE_IDLE) " idle=${idleReason(status.idleReason)}" else ""
             note("receiver: ${playerState(status.playerState)}$idle, media ${status.mediaInfo?.contentId}")
+            when (status.playerState) {
+                MediaStatus.PLAYER_STATE_PLAYING, MediaStatus.PLAYER_STATE_PAUSED, MediaStatus.PLAYER_STATE_BUFFERING ->
+                    played = true
+                // Only after this load was seen playing: the first status a
+                // new load brings can still be the last film's "finished".
+                MediaStatus.PLAYER_STATE_IDLE -> if (played && status.idleReason in ENDINGS) {
+                    played = false
+                    over.tryEmit(Unit)
+                }
+            }
             when {
                 status.playerState == MediaStatus.PLAYER_STATE_PLAYING -> report("playing")
                 status.playerState == MediaStatus.PLAYER_STATE_PAUSED -> report("playing")
@@ -129,6 +142,28 @@ class GoogleCaster(private val context: Context) : Caster {
     }
 
     private var client: RemoteMediaClient? = null
+
+    // Untried on a television: nothing here can run the Cast SDK, so what
+    // these two say is from its documentation (stratus-app#308).
+    private val over = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val ended: Flow<Unit> = over.asSharedFlow()
+    private var played = false
+
+    /** A session ended from the screen's side: switched off, or taken by another sender. */
+    private val gone = object : SessionManagerListener<CastSession> {
+        override fun onSessionEnded(session: CastSession, error: Int) {
+            note("session ended while playing: ${CastStatusCodes.getStatusCodeString(error)} ($error)")
+            over.tryEmit(Unit)
+        }
+        override fun onSessionStarting(session: CastSession) = Unit
+        override fun onSessionStarted(session: CastSession, sessionId: String) = Unit
+        override fun onSessionStartFailed(session: CastSession, error: Int) = Unit
+        override fun onSessionEnding(session: CastSession) = Unit
+        override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
+        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = Unit
+        override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
+        override fun onSessionSuspended(session: CastSession, reason: Int) = Unit
+    }
 
     private val where = MutableStateFlow<Playback?>(null)
     override val playback = where.asStateFlow()
@@ -221,6 +256,11 @@ class GoogleCaster(private val context: Context) : Caster {
             report("no media client")
             return@withContext CastOutcome.Started
         }
+        played = false
+        CastContext.getSharedInstance(context).sessionManager.let {
+            it.removeSessionManagerListener(gone, CastSession::class.java)
+            it.addSessionManagerListener(gone, CastSession::class.java)
+        }
         client?.unregisterCallback(receiver)
         client?.removeProgressListener(progress)
         client = remote.also {
@@ -267,7 +307,10 @@ class GoogleCaster(private val context: Context) : Caster {
         where.value = null
         note("stopped")
         if (synchronized(trail) { loaded }) report("stopped before an answer")
-        CastContext.getSharedInstance(context).sessionManager.endCurrentSession(true)
+        val manager = CastContext.getSharedInstance(context).sessionManager
+        // Before ending it, or this stop would be heard as the screen's own.
+        manager.removeSessionManagerListener(gone, CastSession::class.java)
+        manager.endCurrentSession(true)
     }
 
     /**
@@ -356,5 +399,6 @@ class GoogleCaster(private val context: Context) : Caster {
         const val TAG = "StratusCast"
         const val ANSWER_WAIT_MS = 30_000L
         const val PROGRESS_MS = 1_000L
+        val ENDINGS = setOf(MediaStatus.IDLE_REASON_FINISHED, MediaStatus.IDLE_REASON_CANCELED, MediaStatus.IDLE_REASON_ERROR)
     }
 }

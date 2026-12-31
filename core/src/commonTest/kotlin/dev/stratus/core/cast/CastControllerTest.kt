@@ -11,9 +11,15 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +33,10 @@ private class FakeCaster(override val available: Boolean = true) : Caster {
     var throws: Exception? = null
     val controls = mutableListOf<String>()
     val notes = mutableListOf<String>()
+    val over = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    var endable = false
+    override val ended: Flow<Unit> get() = if (endable) over else emptyFlow()
+    var stopped = 0
     override fun note(message: String) { notes += message }
     override suspend fun pause() { controls += "pause" }
     override suspend fun resume() { controls += "resume" }
@@ -39,9 +49,10 @@ private class FakeCaster(override val available: Boolean = true) : Caster {
         throws?.let { throw it }
         return answer
     }
-    override suspend fun stop() { played = null }
+    override suspend fun stop() { played = null; stopped++ }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CastControllerTest {
 
     // The origin, as sign-in settles on it, with paths under the files
@@ -71,7 +82,7 @@ class CastControllerTest {
         )
 
     private fun controller(
-        scope: TestScope,
+        scope: CoroutineScope,
         pinned: Boolean = false,
         caster: Caster = this.caster,
         support: LinkSupport = support(),
@@ -296,5 +307,23 @@ class CastControllerTest {
         val cast = controller(scope)
         cast.offer(file(name, type))
         return (cast.state.first { it is CastState.Choosing } as CastState.Choosing).item
+    }
+
+    // stratus-app#308: Playing was only ever left by pressing Stop.
+    @Test
+    fun aCastThatEndsByItselfLeavesTheBar() = runTest {
+        caster.endable = true
+        val cast = controller(backgroundScope)
+        cast.offer(file("film.mp4", "video/mp4"))
+        val choosing = cast.state.first { it is CastState.Choosing } as CastState.Choosing
+        cast.playOn(caster.devices.value.single())
+        runCurrent()
+        assertEquals(CastState.Playing(caster.devices.value.single(), choosing.item), cast.state.value)
+
+        caster.over.emit(Unit)
+        runCurrent()
+
+        assertEquals(CastState.Idle, cast.state.value)
+        assertEquals(1, caster.stopped)
     }
 }

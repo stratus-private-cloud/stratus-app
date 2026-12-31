@@ -1000,6 +1000,16 @@ conformance renderer plays into `fakesink sync=true`: without `sync` a sink
 that discards plays twenty seconds in a moment, and the track is over before
 anything can pause it.
 
+**A cast ends by itself** (stratus-app#308), which it did not: only Stop left
+`CastState.Playing`, so a film that ran out or a television switched off left
+the bar up, the poll running and the relay's foreground service alive.
+`Caster.ended` says so and `CastController` goes idle on it. A renderer ends
+on two polls saying `STOPPED` or `NO_MEDIA_PRESENT` -- two, since one may come
+between accepting a link and playing it -- or on fifteen unanswered, and is
+not told to stop. The Chromecast half is an idle receiver with a reason
+(finished, cancelled, error) after it was seen playing, or the session
+ending from the screen's side; **that half has never run**, here or anywhere.
+
 **Open and download are not the same button.** Open hands the file to whatever
 the system uses to view it; download keeps a copy. On Android that copy has an
 obvious home, on iOS it means the share sheet or the Files app, because there is

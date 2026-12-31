@@ -203,7 +203,7 @@ fun BrowserScreen(
                 // A timeline has no folder to say and nowhere to climb to, and
                 // the next month loading shows at the end of the scroll.
                 if (!controller.timeline) Where(state.path, controller.floor, up = { controller.goUp() })
-                if (state.busy && !pulled && !(controller.timeline && state.months.isNotEmpty())) {
+                if (state.transfers > 0 || state.busy && !pulled && !(controller.timeline && state.months.isNotEmpty())) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 state.failure?.let {

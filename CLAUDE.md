@@ -1018,6 +1018,13 @@ the system uses to view it; download keeps a copy. On Android that copy has an
 obvious home, on iOS it means the share sheet or the Files app, because there is
 no general filesystem to put it in.
 
+**A file on its way down is not the listing's job** (stratus-app#310).
+`BrowserController` keeps one `running` for whatever lists or changes a
+folder, and each of those cancels the one before; open, download and send
+shared it, so walking into a folder or pulling to refresh ended a download
+with nothing said. They are jobs of their own now, counted in
+`BrowserState.transfers` beside `busy`, and several run at once.
+
 **And sending is a third** (stratus-app#208): `ACTION_SEND` with the file as
 `EXTRA_STREAM`, through the same `FileProvider` Open uses -- the grant rides
 on the `ClipData`, which is what the chooser passes on. It is sharing for any

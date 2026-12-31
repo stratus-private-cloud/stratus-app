@@ -256,7 +256,10 @@ private fun SignedIn(
     // server alike: either way the parts are not known until it comes back.
     DisposableEffect(Unit) { onDispose { shortcuts.offer(emptyList()) } }
 
-    MainEffect(baseUrl, state.server) {
+    // Keyed on who the server is and not on the whole record, which carries
+    // the backup's settings too: ticking a folder threw the screen back to
+    // the root and built every controller again (stratus-app#303).
+    MainEffect(baseUrl, state.server?.username) {
         if (state.server == null) return@MainEffect
         listed.clear()
         part = Part.Files

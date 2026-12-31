@@ -88,6 +88,14 @@ interface AssetSource {
     suspend fun assets(from: Set<String>, addedAfterEpochMs: Long = 0): List<Asset>
 
     /**
+     * Whether the library still has this, asked only about an upload that
+     * failed: one whose photograph was deleted meanwhile fails every time it
+     * is tried, and the queue has to be able to tell that from a bad night
+     * (stratus-app#307). True where a platform cannot say.
+     */
+    suspend fun has(localId: String): Boolean = true
+
+    /**
      * The bytes of one part, skipping the first [from] of them.
      *
      * The offset is what makes a resumed upload worth resuming: the platform

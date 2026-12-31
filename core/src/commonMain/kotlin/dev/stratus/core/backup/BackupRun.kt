@@ -202,7 +202,7 @@ class BackupRun(
                     // A retry, a partial upload or one the system is now carrying
                     // is neither done nor lost: the row stays, and this pass simply
                     // moves on to whatever is next.
-                    is QueueStep.Retrying, is QueueStep.Progressed -> report
+                    is QueueStep.Retrying, is QueueStep.Progressed, is QueueStep.Dropped -> report
                     is QueueStep.HandedOver -> report.copy(handedOver = report.handedOver + 1)
                 }
                 // Written per file so a screen reopened mid-backup says what is
@@ -242,6 +242,7 @@ class BackupRun(
                 is QueueStep.HandedOver -> "handed ${step.path} to the system -- $left left"
                 is QueueStep.Retrying -> "retrying ${step.path} in ${step.inMillis}ms (${step.detail}) -- $left left"
                 is QueueStep.GaveUp -> "gave up on ${step.path} (${step.detail}) -- $left left"
+                is QueueStep.Dropped -> "dropped ${step.path}, which the phone no longer has -- $left left"
                 is QueueStep.Unreachable -> "the server is not answering (${step.detail}) -- $left left"
             },
         )

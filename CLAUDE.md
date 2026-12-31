@@ -1336,6 +1336,13 @@ no test can watch it. So it decides nothing, and all of this lives in
 
 - **Newest photograph first.** The picture somebody just took is the one they
   check for; a first backup that starts in 2014 looks broken for days.
+- **A photograph deleted from the phone while it waited is dropped**
+  (stratus-app#307), not retried: it failed every hour for ever and the backup
+  never said it had finished. Asked only after a failure
+  (`AssetSource.has`), only with the whole library in view, and never
+  settled, since it never arrived. What that costs: one put back from the
+  phone's own trash afterwards is behind the mark and waits for **Check
+  everything again**.
 - **One upload at a time.** On a phone, several at once drains the battery and
   saturates the uplink without finishing any sooner. **And one pass at a time**
   (stratus-app#229), which `Backup.pass` holds rather than any scheduler:

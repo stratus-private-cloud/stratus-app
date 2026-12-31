@@ -95,6 +95,14 @@ class AndroidAssetSource(private val context: Context) : AssetSource {
             found
         }
 
+    // Something in the system's trash is not listed, so it counts as gone.
+    override suspend fun has(localId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            var found = false
+            query(arrayOf(ID), "$ID = ?", arrayOf(localId)) { found = true }
+            found
+        }
+
     override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource =
         withContext(Dispatchers.IO) {
             val uri = ContentUris.withAppendedId(CONTENT_URI, localId.toLong())

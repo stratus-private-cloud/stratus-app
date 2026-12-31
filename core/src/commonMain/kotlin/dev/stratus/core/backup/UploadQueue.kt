@@ -25,6 +25,9 @@ sealed interface QueueStep {
     data class Retrying(val path: String, val inMillis: Long, val detail: String) : QueueStep
     data class GaveUp(val path: String, val detail: String) : QueueStep
 
+    /** Taken off the queue unsent: the phone no longer has it (stratus-app#307). */
+    data class Dropped(val path: String) : QueueStep
+
     /**
      * The server never answered, so nothing was learned about any photograph.
      *
@@ -164,6 +167,7 @@ class UploadQueue(
             // reading "Job was cancelled" (stratus-app#83).
             throw e
         } catch (e: Exception) {
+            if (deleted(upload)) return drop(upload)
             return records.record(
                 upload,
                 UploadOutcome.Failed(FailureKind.Transient, e.message ?: e::class.simpleName ?: "no detail"),
@@ -172,7 +176,28 @@ class UploadQueue(
             if (byHand) progress?.update { it - sending.path }
         }
 
+        val failed = outcome is UploadOutcome.Failed || outcome is UploadOutcome.Interrupted
+        if (failed && deleted(upload)) return drop(upload)
         return records.record(upload, outcome)
+    }
+
+    /**
+     * Whether a failure is the photograph having been deleted from the phone
+     * while it waited, which no retry mends: it was tried every hour for ever
+     * and the backup never said it had finished (stratus-app#307).
+     *
+     * Only with the whole library in view. With part of it, or none, a
+     * photograph that cannot be seen may be one that is merely not shown.
+     */
+    private suspend fun deleted(upload: PendingUpload): Boolean =
+        upload.origin == Origin.Library &&
+            source.access() == MediaAccess.Full &&
+            !source.has(upload.localId)
+
+    /** Not settled: it never arrived, so one that comes back is owed again. */
+    private suspend fun drop(upload: PendingUpload): QueueStep {
+        pending.remove(upload.path)
+        return QueueStep.Dropped(upload.path)
     }
 
     /**

@@ -1,8 +1,10 @@
 package dev.stratus.core.cast
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** A screen on the network, and where its picture of itself is when it has one. */
 data class CastDevice(val id: String, val name: String, val icon: String? = null)
@@ -83,6 +85,14 @@ interface Caster {
 
     /** What is playing, and null when nothing is or the screen says nothing. */
     val playback: StateFlow<Playback?> get() = NOTHING_PLAYING
+
+    /**
+     * Says so when what was playing ended without anybody here stopping it:
+     * the film ran out, somebody used the screen's own remote, or it went
+     * away. Nothing left [CastState.Playing] otherwise, and the bar and its
+     * polling stayed for as long as the app did (stratus-app#308).
+     */
+    val ended: Flow<Unit> get() = emptyFlow()
 
     suspend fun pause() = Unit
     suspend fun resume() = Unit

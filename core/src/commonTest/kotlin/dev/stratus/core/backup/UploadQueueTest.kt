@@ -13,10 +13,14 @@ import kotlin.test.assertTrue
 
 private class FakeAssets(private val bytes: ByteArray = ByteArray(100)) : AssetSource {
     val openedFrom = mutableListOf<Long>()
-    override suspend fun access() = MediaAccess.Full
+    val deleted = mutableSetOf<String>()
+    var access = MediaAccess.Full
+    override suspend fun access() = access
+    override suspend fun holds(localId: String) = localId !in deleted
     override suspend fun sources(): List<MediaSource> = emptyList()
     override suspend fun assets(from: Set<String>, addedAfterEpochMs: Long): List<Asset> = emptyList()
     override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource {
+        if (localId in deleted) error("the library has no $localId any more")
         openedFrom += from
         return Buffer().apply { write(bytes, from.toInt(), bytes.size) }
     }
@@ -73,6 +77,42 @@ class UploadQueueTest {
 
     private fun asset(day: Int, name: String = "IMG_$day.HEIC", motion: MotionPart? = null) =
         Asset("local-$day", utcMillis(2026, 9, day, 12, 0, 0), originalName = name, sizeBytes = 100, motion = motion)
+
+    // ---- Deleted from the phone while it waited (stratus-app#307) ---------
+
+    @Test
+    fun aPhotographDeletedFromThePhoneLeavesTheQueueUnsettled() = runTest {
+        val queue = queue()
+        queue.enqueue(listOf(asset(1), asset(2)))
+        assets.deleted += "local-2"
+
+        // Newest first, so the deleted one is the first tried.
+        assertEquals(QueueStep.Dropped(layout.pathFor(asset(2))), queue.runNext())
+        assertEquals(QueueStep.Uploaded(layout.pathFor(asset(1))), queue.runNext())
+        assertEquals(QueueStep.Idle, queue.runNext())
+        // Never arrived, so not settled: one that comes back is owed again.
+        assertEquals(setOf(layout.pathFor(asset(1))), database.cache().paths())
+    }
+
+    @Test
+    fun aFailureWithThePhotographStillThereIsRetried() = runTest {
+        val queue = queue(FakeTransport(answers = mutableListOf(UploadOutcome.Failed(FailureKind.Transient, "a bad night"))))
+        queue.enqueue(listOf(asset(1)))
+
+        assertTrue(queue.runNext() is QueueStep.Retrying)
+        assertEquals(1, queue.outstanding().size)
+    }
+
+    @Test
+    fun withPartOfTheLibraryInViewNothingIsDropped() = runTest {
+        val queue = queue()
+        queue.enqueue(listOf(asset(1)))
+        assets.deleted += "local-1"
+        assets.access = MediaAccess.Partial
+
+        assertTrue(queue.runNext() is QueueStep.Retrying)
+        assertEquals(1, queue.outstanding().size)
+    }
 
     // ---- Handed to the system, answered later (stratus-app#20) ------------
 

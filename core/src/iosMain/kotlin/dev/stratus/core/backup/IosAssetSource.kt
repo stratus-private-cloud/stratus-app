@@ -163,6 +163,8 @@ class IosAssetSource : AssetSource {
      * background `URLSession` will want anyway -- it uploads from a file and
      * not from a stream. The copy goes when the source is closed.
      */
+    override suspend fun holds(localId: String): Boolean = assetWith(localId) != null
+
     override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource {
         val asset = assetWith(localId) ?: error("the library has no $localId any more")
         val resource = resourcesOf(asset).let { if (part == AssetPart.Motion) it.motion else it.still }

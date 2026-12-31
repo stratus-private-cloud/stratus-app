@@ -62,10 +62,11 @@ class UploadRecords(
     suspend fun record(upload: PendingUpload, outcome: UploadOutcome): QueueStep =
         when (outcome) {
             is UploadOutcome.Done -> {
-                // Settled even when picked by hand (stratus-app#127): a row
-                // nobody reads, against a record that stays one table with one
-                // rule.
-                cache.record(upload.path)
+                // Not when picked by hand. Nothing would read that row, and
+                // nothing settled is what says a phone has to ask the server
+                // before it sends: one shared PDF after a reinstall and the
+                // whole camera roll went up again (stratus-app#306).
+                if (upload.origin != Origin.Picked) cache.record(upload.path)
                 pending.remove(upload.path)
                 if (upload.origin == Origin.Picked) {
                     picked?.forget(upload.localId)

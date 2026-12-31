@@ -19,6 +19,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
+import android.util.Log
 import dev.stratus.app.R
 import dev.stratus.core.DOCUMENTS_AUTHORITY_SUFFIX
 import dev.stratus.core.appContainer
@@ -80,6 +81,15 @@ class StratusDocumentsProvider : DocumentsProvider() {
      */
     private val reads: Handler by lazy {
         Handler(HandlerThread("stratus-documents").apply { start() }.looper)
+    }
+
+    /**
+     * Where a written descriptor's close is heard and its bytes go out. A
+     * thread of its own, because on [reads] a large save froze every open
+     * document for as long as its `PUT` took (stratus-app#305).
+     */
+    private val saves: Handler by lazy {
+        Handler(HandlerThread("stratus-documents-out").apply { start() }.looper)
     }
 
     override fun onCreate(): Boolean = true
@@ -216,10 +226,17 @@ class StratusDocumentsProvider : DocumentsProvider() {
             staged,
             ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or
                 ParcelFileDescriptor.MODE_TRUNCATE,
-            reads,
-        ) {
+            saves,
+        ) { failed ->
             try {
-                runBlocking { tree.upload(ref, staged.absolutePath, type) }
+                // An error here is a writer that died or let go without
+                // closing, and what it left is half a file: sent, it would
+                // replace the whole one the server holds.
+                if (failed == null) runBlocking { tree.upload(ref, staged.absolutePath, type) }
+            } catch (e: Exception) {
+                // Nobody is left to tell, the writer closed and went; thrown
+                // from here it would take the process with it.
+                Log.w("Stratus", "saving a document failed", e)
             } finally {
                 staged.delete()
             }

@@ -7,9 +7,11 @@ import dev.stratus.core.share.ShareLinks
 import io.ktor.util.date.getTimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 /** Where casting has got to. */
@@ -121,6 +123,11 @@ class CastController(
         val item = (mutable.value as? CastState.Choosing)?.item ?: return
         caster.stopDiscovery()
         mutable.value = CastState.Playing(device, item)
+        // Before the screen is asked to play, so an end cannot be missed.
+        ending?.cancel()
+        ending = scope.launch {
+            if (caster.ended.firstOrNull() != null && mutable.value == CastState.Playing(device, item)) stop()
+        }
         scope.launch {
             // A screen is somebody else's software on somebody else's network,
             // and nothing it does may take the app down with it: one that
@@ -134,6 +141,7 @@ class CastController(
             }
             // Unless somebody stopped it meanwhile, which the state already says.
             if (mutable.value != CastState.Playing(device, item)) return@launch
+            if (outcome != CastOutcome.Started) ending?.cancel()
             when (outcome) {
                 is CastOutcome.CannotPlay -> {
                     caster.note("${device.name} plays none of ${outcome.offered}; it lists ${outcome.listed}")
@@ -158,7 +166,11 @@ class CastController(
     /** A control pressed while nothing plays -- a stale button -- does nothing. */
     private fun playing() = mutable.value is CastState.Playing
 
+    private var ending: Job? = null
+
     fun stop() {
+        ending?.cancel()
+        ending = null
         caster.stopDiscovery()
         mutable.value = CastState.Idle
         scope.launch { caster.stop() }

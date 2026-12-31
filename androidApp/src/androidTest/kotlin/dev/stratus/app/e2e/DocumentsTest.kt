@@ -123,6 +123,27 @@ class DocumentsTest : E2E() {
         )
     }
 
+    // stratus-app#305: thrown on the thread the close is heard on, a refused
+    // upload ended the process and every open document with it.
+    @Test
+    fun aSaveTheServerRefusesLeavesTheProviderAnswering() {
+        Stratus.folder("/$unique/")
+        Stratus.folder("/$unique/gone/")
+        val root = rootDocument()
+        val here = children(root).getValue("files").let { children(it).getValue(unique) }
+        val folder = children(here).getValue("gone")
+        val file = DocumentsContract.createDocument(resolver, docUri(folder), "text/plain", "note.txt")!!
+
+        resolver.openOutputStream(file)!!.use {
+            it.write("nowhere to land".encodeToByteArray())
+            Stratus.delete("/$unique/gone/")
+        }
+        // Past the refused upload, which is heard some time after the close.
+        Thread.sleep(3_000)
+        assertFalse(Stratus.exists("/$unique/gone/note.txt"))
+        assertContains(children(root).keys, "files")
+    }
+
     @Test
     fun renamingAndDeletingReachTheServer() {
         Stratus.folder("/$unique/")

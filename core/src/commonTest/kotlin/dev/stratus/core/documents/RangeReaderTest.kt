@@ -1,9 +1,15 @@
 package dev.stratus.core.documents
 
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -78,5 +84,41 @@ class RangeReaderTest {
         fail = false
         assertContentEquals(bytes.copyOfRange(0, 100), reader.read(0, 100))
         reader.close()
+    }
+
+    // stratus-app#304: the error went to the read that opened the request,
+    // which had been answered, and this one waited for ever.
+    @Test
+    fun aFailureInTheMiddleOfARequestReachesTheReadThatWasWaiting() = runTest {
+        val answered = CompletableDeferred<Unit>()
+        val reader = RangeReader(scope, bytes.size.toLong()) { _, use ->
+            val body = ByteChannel()
+            scope.launch {
+                // More than the first read takes: Ktor's readRemaining waits
+                // for content once more after it has what it was asked for.
+                body.writeFully(bytes.copyOfRange(0, 150))
+                body.flush()
+                answered.await()
+                body.cancel(kotlinx.io.IOException("the network went away"))
+            }
+            use(body)
+        }
+        assertContentEquals(bytes.copyOfRange(0, 100), reader.read(0, 100))
+        answered.complete(Unit)
+        assertTrue(runCatching { reader.read(100, 100) }.isFailure, "the second read was answered")
+        reader.close()
+    }
+
+    @Test
+    fun closingAnswersTheReadThatWasWaiting() = runTest {
+        val opened = CompletableDeferred<Unit>()
+        val reader = RangeReader(scope, bytes.size.toLong()) { _, use ->
+            opened.complete(Unit)
+            use(ByteChannel())
+        }
+        val read = scope.async { runCatching { reader.read(0, 100) } }
+        opened.await()
+        reader.close()
+        assertTrue(read.await().isFailure, "a read was answered by a reader that was closed")
     }
 }

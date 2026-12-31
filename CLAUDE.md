@@ -137,8 +137,20 @@ request per four-kilobyte read would be worse than downloading the file. What
 it costs is a connection held open while the reader is idle, which is the
 right way round for a paused film.
 
+**Every read it takes is answered** (stratus-app#304): a failure goes to the
+read that was waiting, not the one that opened the request, and closing fails
+whatever is still queued. A read left unanswered blocks the one thread the
+provider reads on, so every open document stalls with it. A body that ends
+before the bytes asked for is an error too, because Ktor reports a channel it
+finds closed as an empty read, which would look like the end of the file.
+
 Writing is the other way round and has to be: whoever holds the descriptor
-seeks in it, so the bytes land in the cache first and go out on close.
+seeks in it, so the bytes land in the cache first and go out on close. The
+close is heard on a thread of its own, since on the readers' a large save
+froze every open document for as long as its `PUT` took; a descriptor closed
+with an error uploads nothing, because what a writer that died left behind
+would replace the whole file; and a refused upload is a logged line, with
+nobody left to tell (stratus-app#305).
 
 **iOS gets the same thing through a File Provider extension** (stratus-app#105),
 and the split paid for itself: `DocumentTree` came over whole and the only
@@ -292,6 +304,10 @@ keeping all of this on the phone, which is the other half of the same decision:
 there is no marker written into somebody's tree and nothing asked of the server
 that WebDAV does not already answer.
 
+**A file sent by hand settles nothing** (stratus-app#306). Nothing settled is
+what says a phone is cold, and it did settle once: reinstall, share one PDF,
+turn the backup on, and the walk never ran -- the camera roll went up again.
+
 **Three rules, and `BackupRulesTest` is where they are stated.** Deleting a
 photograph on the phone does not delete it on the server; deleting a file on the
 server does not delete it on the phone; and a file deleted on the server is not
@@ -424,6 +440,12 @@ That gives two requirements on how files are named and checked:
 - **Android OEM battery managers** will kill background work regardless of
   correctness. The mitigation is a foreground service during transfers and
   telling the user plainly when their manufacturer is the problem.
+- **On Android a rotation does not make the activity again** (stratus-app#302):
+  `MainActivity` declares `configChanges` and Compose recomposes. The
+  controllers live in the composition and hold running work, a download or a
+  cast, which no `rememberSaveable` could carry, so a rotation used to land on
+  the root with both lost. A process killed in the background still does.
+  `turningThePhoneStaysInTheFolder` guards it.
 - **Photo library permissions are scrutinised by both stores.** Full-library read
   access is the whole point of the app and has to be justified as such; the
   user-mediated photo pickers both platforms push instead cannot express
@@ -978,6 +1000,16 @@ conformance renderer plays into `fakesink sync=true`: without `sync` a sink
 that discards plays twenty seconds in a moment, and the track is over before
 anything can pause it.
 
+**A cast ends by itself** (stratus-app#308), which it did not: only Stop left
+`CastState.Playing`, so a film that ran out or a television switched off left
+the bar up, the poll running and the relay's foreground service alive.
+`Caster.ended` says so and `CastController` goes idle on it. A renderer ends
+on two polls saying `STOPPED` or `NO_MEDIA_PRESENT` -- two, since one may come
+between accepting a link and playing it -- or on fifteen unanswered, and is
+not told to stop. The Chromecast half is an idle receiver with a reason
+(finished, cancelled, error) after it was seen playing, or the session
+ending from the screen's side; **that half has never run**, here or anywhere.
+
 **Open and download are not the same button.** Open hands the file to whatever
 the system uses to view it; download keeps a copy. On Android that copy has an
 obvious home, on iOS it means the share sheet or the Files app, because there is
@@ -1314,6 +1346,13 @@ no test can watch it. So it decides nothing, and all of this lives in
 
 - **Newest photograph first.** The picture somebody just took is the one they
   check for; a first backup that starts in 2014 looks broken for days.
+- **A photograph deleted from the phone while it waited is dropped**
+  (stratus-app#307), not retried: it failed every hour for ever and the backup
+  never said it had finished. Asked only after a failure
+  (`AssetSource.holds`), only with the whole library in view, and never
+  settled, since it never arrived. What that costs: one put back from the
+  phone's own trash afterwards is behind the mark and waits for **Check
+  everything again**.
 - **One upload at a time.** On a phone, several at once drains the battery and
   saturates the uplink without finishing any sooner. **And one pass at a time**
   (stratus-app#229), which `Backup.pass` holds rather than any scheduler:

@@ -34,6 +34,47 @@ class BrowserTest : E2E() {
         gone("inside.txt")
     }
 
+    // stratus-app#302: a rotation used to make the activity again, and with it
+    // every controller, so it landed on the root.
+    @Test
+    fun turningThePhoneStaysInTheFolder() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/inside.txt")
+        signedIn()
+        tap(unique)
+        see("inside.txt")
+
+        try {
+            Phone.device.setOrientationLeft()
+            Phone.device.waitForIdle()
+            see("inside.txt")
+            Phone.device.pressBack()
+            see(unique)
+            gone("inside.txt")
+        } finally {
+            Phone.device.setOrientationNatural()
+            Phone.device.unfreezeRotation()
+        }
+    }
+
+    // stratus-app#303: the browsers were rebuilt whenever the server's record
+    // changed, and a backup setting is part of that record.
+    @Test
+    fun changingABackupSettingStaysInTheFolder() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/inside.txt")
+        signedIn()
+        tap(unique)
+        see("inside.txt")
+
+        openBackup()
+        spendMobileData()
+        goBack()
+        see("Settings")
+        goBack()
+        see("inside.txt")
+    }
+
     // Back at the root leaves the app without destroying the activity, and
     // the gesture used to stay handed to the system once it had: coming back,
     // back from inside a folder left the app again instead of walking up.

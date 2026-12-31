@@ -272,7 +272,7 @@ abstract class E2E {
      * that pass uploads the photograph a test was about to switch the server
      * off for. With none ticked there is nothing for it to send.
      */
-    private fun spendMobileData() {
+    fun spendMobileData() {
         tap("Only back up on wifi")
         // Waited for: the switch shows what was written, and the write is a
         // disk away from the tap (stratus-app#220).

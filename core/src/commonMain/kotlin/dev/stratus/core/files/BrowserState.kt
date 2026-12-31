@@ -8,6 +8,8 @@ data class BrowserState(
     val path: String = "/",
     val entries: List<DavResource> = emptyList(),
     val busy: Boolean = false,
+    /** Files on their way to the phone, counted apart from [busy] so a listing that ends does not hide them. */
+    val transfers: Int = 0,
     val failure: BrowserFailure? = null,
     val pending: Confirmation? = null,
     val viewing: Viewing? = null,

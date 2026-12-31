@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.exhausted
@@ -348,22 +349,27 @@ class BrowserController(
         }
     }
 
+    /**
+     * A job of its own and never [running]'s: walking into a folder or pulling
+     * to refresh used to end a download half way with nothing said, and a
+     * second download ended the first (stratus-app#310).
+     */
     private fun transfer(
         entry: DavResource,
         hand: suspend (String, String?, suspend (Sink) -> Unit) -> Unit,
     ) {
-        running?.cancel()
-        mutable.value = mutable.value.copy(busy = true, failure = null)
-        running = scope.launch {
+        mutable.update { it.copy(transfers = it.transfers + 1, failure = null) }
+        scope.launch {
             try {
                 hand(entry.name, entry.contentType) { sink ->
                     dav.read(entry.path) { channel -> channel.writeTo(sink) }
                 }
-                mutable.value = mutable.value.copy(busy = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                mutable.value = mutable.value.copy(busy = false, failure = BrowserFailure.Transfer(entry.name))
+                mutable.update { it.copy(failure = BrowserFailure.Transfer(entry.name)) }
+            } finally {
+                mutable.update { it.copy(transfers = it.transfers - 1) }
             }
         }
     }

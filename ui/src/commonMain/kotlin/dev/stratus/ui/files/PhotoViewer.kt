@@ -120,7 +120,7 @@ internal fun PhotoViewer(viewing: Viewing, controller: BrowserController) {
                 }
                 // Open and Download fetch the file again for somebody else,
                 // and the listing's own bar is underneath this screen.
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.busy || state.transfers > 0) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }

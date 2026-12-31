@@ -106,7 +106,7 @@ class HandUploadTest {
         database.pending().enqueueByHand(into, files.toList(), pickedAt)
 
     @Test
-    fun aFilePickedByHandGoesWhereItWasPickedAndIsSettled() = runTest {
+    fun aFilePickedByHandGoesWhereItWasPickedAndSettlesNothing() = runTest {
         val transport = ScriptedTransport(false, mutableListOf(UploadOutcome.Done("e")))
         val queue = queue(transport)
         pick(scan)
@@ -115,8 +115,9 @@ class HandUploadTest {
         assertEquals(QueueStep.Uploaded("files/docs/scan.pdf", byHand = true), queue.runNext())
         assertEquals("files/docs/scan.pdf", transport.sent.single().first.path)
         assertEquals(listOf("content://scan" to 0L), picks.opened)
-        // Settled like a photograph: one table, one rule.
-        assertTrue(database.cache().has("files/docs/scan.pdf"))
+        // Still a phone that has settled nothing, so the camera roll's first
+        // pass asks the server what it holds (stratus-app#306).
+        assertTrue(database.cache().isEmpty())
         assertEquals(listOf("content://scan"), picks.forgotten, "the grant outlived the upload")
         // Asked for, since a share's month may not exist yet (stratus-app#128).
         assertEquals(listOf("files/docs/"), made)

@@ -82,11 +82,18 @@ class BackupRun(
      * point: on a phone the answer becomes false when the system wants the app
      * back, and stopping between files loses nothing because the queue is in the
      * database.
+     *
+     * Without [look] a pass that has rows ready to send does not look at the
+     * camera roll at all (stratus-app#315): it is the system's relaunch to
+     * report a transfer, which has seconds, and an enumeration of a large
+     * library did not fit in them -- so nothing was handed over. With nothing
+     * ready it looks after all, since that is the only way to find some.
      */
     suspend fun once(
         instance: Server,
         keepGoing: () -> Boolean = { true },
         onStep: (QueueStep) -> Unit = {},
+        look: Boolean = true,
     ): BackupReport {
         val journal = journalFor()
         val log = logFor(instance)
@@ -114,8 +121,14 @@ class BackupRun(
             // (stratus-app#342): what can be seen is what somebody chose by
             // hand, which is few, and choosing an older photograph later has
             // to find it. [advance] leaves the mark alone for the same reason.
+            val looking = look || !queue.runnable(Origin.Library)
             val partial = source.access() == MediaAccess.Partial
-            val assets = source.assets(instance.sources, if (partial) 0 else lookingBackFrom(prepared.mark.read()))
+            // Empty when not looking, which also leaves the mark alone: [advance] moves it by what was seen.
+            val assets = if (!looking) {
+                emptyList()
+            } else {
+                source.assets(instance.sources, if (partial) 0 else lookingBackFrom(prepared.mark.read()))
+            }
 
             // On a connection somebody pays for, a cold start parks before it
             // walks (stratus-app#235): asking what the server holds is a
@@ -123,7 +136,7 @@ class BackupRun(
             // one, and the setting is about the data and not only the uploads.
             // Nothing is queued either, since what to queue is what the walk
             // would have said.
-            if (instance.onlyOnWifi && prepared.index.cold() && network.metered()) {
+            if (looking && instance.onlyOnWifi && prepared.index.cold() && network.metered()) {
                 val parked = BackupReport(stopped = StoppedBecause.WaitingForWifi)
                 journal.ended(now(), parked.stopped, 0, 0)
                 narrateEnd(log, parked, queue)
@@ -136,7 +149,7 @@ class BackupRun(
             // guessing: uploading everything is the expensive mistake this is here
             // to avoid, so the pass waits and tries again rather than paying it.
             try {
-                prepared.index.warmUp(assets)
+                if (looking) prepared.index.warmUp(assets)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -146,7 +159,7 @@ class BackupRun(
                 return report
             }
 
-            var report = BackupReport(queued = queue.enqueue(assets))
+            var report = BackupReport(queued = if (looking) queue.enqueue(assets) else 0)
             // Seen against queued is the whole diagnosis: a pass that enumerates
             // forty photographs and queues none of them is working, and one that
             // queues the same forty every time is sending them again.

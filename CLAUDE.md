@@ -253,7 +253,10 @@ Three things in that shape are worth keeping:
   row is skipped, so a pass with nothing to stop it spooled the whole camera
   roll into tmp. `HandOverBudget` -- eight files or half a gigabyte, one large
   file always -- ends a pass as `InFlight`, and the system relaunching the app
-  to report runs a short pass that hands over the next few. A spool no live
+  to report runs a short pass that hands over the next few. **That pass does
+  not look at the camera roll while rows are ready** (stratus-app#315,
+  `pass(look = false)`): enumerating a large library did not fit in the
+  seconds a relaunch has, and then nothing was handed over. A spool no live
   task claims is swept at the start of a pass.
 - **The split falls where tus already split.** `TusTransport.append` was
   written to send everything left in one request, so the control plane is

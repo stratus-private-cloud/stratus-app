@@ -127,6 +127,7 @@ class Backup(
     suspend fun pass(
         keepGoing: () -> Boolean = { true },
         onStep: (QueueStep) -> Unit = {},
+        look: Boolean = true,
     ): PassOutcome {
         // One at a time, whoever asks (stratus-app#229). Android runs its four
         // unique works side by side and iOS a tap beside the system's task, and
@@ -147,8 +148,11 @@ class Backup(
 
         var released = false
         try {
+            var looking = look
             while (true) {
-                val outcome = onePass(keepGoing, onStep)
+                val outcome = onePass(keepGoing, onStep, looking)
+                // Whoever asked meanwhile asked for the camera roll to be looked at.
+                looking = true
                 val more = guard.withLock {
                     val more = again && outcome == PassOutcome.Finished && keepGoing()
                     again = false
@@ -190,7 +194,7 @@ class Backup(
         if (now) database.forgetSettled()
     }
 
-    private suspend fun onePass(keepGoing: () -> Boolean, onStep: (QueueStep) -> Unit): PassOutcome {
+    private suspend fun onePass(keepGoing: () -> Boolean, onStep: (QueueStep) -> Unit, look: Boolean): PassOutcome {
         if (guard.withLock { recheck.also { recheck = false } }) database.forgetSettled()
         liveTransfers?.let { live -> reconcile(live()) }
         // Inside the lock, so two passes cannot take in one share twice.
@@ -204,7 +208,7 @@ class Backup(
         val byHand = byHand(prepareOnce, keepGoing, onStep)
         val instance = enabled() ?: return byHand
         if (!keepGoing()) return byHand
-        val report = run(prepareOnce).once(instance, keepGoing, onStep)
+        val report = run(prepareOnce).once(instance, keepGoing, onStep, look)
         // InFlight too, and not because the system needs reminding about what
         // it is carrying -- it does not. A pass that ended with something in
         // flight may also have left rows serving out a backoff, and that

@@ -477,6 +477,29 @@ class BackupRunTest {
     }
 
     @Test
+    fun aTopUpWithRowsReadyDrainsThemWithoutLookingAtTheCameraRoll() = runTest {
+        // stratus-app#315: the relaunch to report a transfer enumerated the
+        // whole library first, inside the twenty seconds it has.
+        val roll = RollOf((1..5).map { asset(it) })
+        val run = run(roll, transport = handsOver, handOverAtMost = HandOverBudget(files = 2, bytes = 1_000))
+        run.once(instance)
+        val listed = roll.boundedBy.size
+        val mark = database.mark().read()
+
+        // One of the two came back, so there is room for one and three rows ready.
+        database.pending().all().first { it.ticket != null }.let { database.pending().remove(it.path) }
+        val topUp = run.once(instance, look = false)
+        assertEquals(1, topUp.handedOver)
+        assertEquals(listed, roll.boundedBy.size)
+        assertEquals(mark, database.mark().read())
+
+        // With nothing ready it looks after all, since that is how it finds some.
+        database.pending().all().forEach { database.pending().remove(it.path) }
+        run.once(instance, look = false)
+        assertEquals(listed + 1, roll.boundedBy.size)
+    }
+
+    @Test
     fun theBudgetInBytesStillLetsOneLargeFileThrough() = runTest {
         // Each asset is ten bytes. Against five, one goes because nothing else
         // is in flight -- or a video larger than the budget would never go --

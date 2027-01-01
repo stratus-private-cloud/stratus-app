@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.stratus.core.i18n.t
 import dev.stratus.core.play.MusicController
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
@@ -66,10 +67,10 @@ fun MiniPlayer(music: MusicController) {
                     )
                 }
             }
-            Button(Glyph.PREVIOUS, "Previous", music::previous)
-            Button(if (state.playing) Glyph.PAUSE else Glyph.PLAY, if (state.playing) "Pause" else "Play", music::toggle)
-            Button(Glyph.NEXT, "Next", music::next)
-            Button(Glyph.STOP, "Stop", music::stop)
+            Button(Glyph.PREVIOUS, t("Previous"), music::previous)
+            Button(if (state.playing) Glyph.PAUSE else Glyph.PLAY, if (state.playing) t("Pause") else t("Play"), music::toggle)
+            Button(Glyph.NEXT, t("Next"), music::next)
+            Button(Glyph.STOP, t("Stop"), music::stop)
         }
     }
 }

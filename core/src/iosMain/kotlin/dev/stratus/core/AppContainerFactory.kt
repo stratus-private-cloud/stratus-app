@@ -114,7 +114,7 @@ private fun build(registersDomains: Boolean): AppContainer {
     lateinit var holder: AppContainer
     val uploads = BackgroundUploads(
         settle = { ticket, answer -> holder.backup.settle(ticket, answer) },
-        topUp = { holder.backup.pass() },
+        topUp = { holder.backup.pass(look = false) },
     )
     uploadSession = uploads
     return AppContainer(

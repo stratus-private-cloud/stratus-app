@@ -122,6 +122,11 @@ class DavClient(
             header(HttpHeaders.Depth, depth.header)
             contentType(ContentType.Application.Xml)
             setBody(body)
+            // A folder is as long as it is full: twenty seconds for the whole
+            // answer meant one of tens of thousands of entries never arrived
+            // on a slow line, however often it was asked for. Silence still
+            // ends it, as it does a transfer (stratus-app#318).
+            if (depth == Depth.One) asTransfer()
         }
         // 207 is the correct answer and what everything real sends. A plain 200
         // carrying a multistatus is tolerated because some servers do that and

@@ -202,7 +202,7 @@ class DavClientTest {
     }
 
     @Test
-    fun aTransferHasNoDeadlineAndAListingDoes() = runTest {
+    fun aTransferAndAListingHaveNoDeadlineAndAQuestionAboutOneFileDoes() = runTest {
         // Twenty seconds for a whole request cut every upload longer than that,
         // and a PUT cannot resume (STRATUS-BACKEND-3).
         val client = clientAnswering(HttpStatusCode.Created)
@@ -212,8 +212,13 @@ class DavClientTest {
         clientAnswering(body = "abc").read("/clip.mp4") { it.readRemaining() }
         assertEquals(HttpTimeoutConfig.INFINITE_TIMEOUT_MS, requestDeadline())
 
+        // A folder is as long as it is full (stratus-app#318); one file's
+        // properties are not, and keep the client's own deadline.
         clientAnswering(HttpStatusCode.MultiStatus, multistatus("/dav/")).list("/")
-        assertNull(requestDeadline(), "a listing lost the client's own deadline")
+        assertEquals(HttpTimeoutConfig.INFINITE_TIMEOUT_MS, requestDeadline())
+
+        clientAnswering(HttpStatusCode.MultiStatus, multistatus("/dav/a.txt")).stat("/a.txt")
+        assertNull(requestDeadline(), "a question about one file lost the client's own deadline")
     }
 
     private fun requestDeadline() = lastRequest?.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis

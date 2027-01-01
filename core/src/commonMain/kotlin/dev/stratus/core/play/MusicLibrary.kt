@@ -24,8 +24,12 @@ data class LibraryItem(
 /**
  * The music as a tree for Android Auto, a watch and the Assistant
  * (stratus-app#267): a node is a WebDAV path, a folder opens and an audio file
- * plays. On a Stratus the root is its artists and its playlists, and on any
- * other server it is the root of the server, so a car works against both.
+ * plays. The root is a Stratus's artists and its playlists.
+ *
+ * Only a Stratus has one (stratus-app#349). What plays is a signed link, and
+ * the key to sign with is a property of a Stratus's origin: any other server
+ * used to be offered as a tree of its own in which nothing played. Where
+ * [plays] is false there are no rows at all, and whoever asked is told why.
  *
  * Choosing a track plays from it to the end of what it was chosen in, the way
  * a tap in the app does: its album, or the playlist it was listed under.
@@ -34,15 +38,17 @@ class MusicLibrary(
     private val dav: DavClient,
     private val links: ShareLinks,
     private val cover: suspend (album: String) -> Thumbnail,
-    private val stratus: Boolean,
     private val now: () -> Long,
 ) {
+    /** Whether anything here can play, which is whether the server gave a key to sign with. */
+    val plays: Boolean get() = links.key.bytes != null
+
     suspend fun children(id: String): List<LibraryItem> = when {
-        id == ROOT && stratus -> listOf(
+        !plays -> emptyList()
+        id == ROOT -> listOf(
             LibraryItem(MUSIC, "Artists", browsable = true, playable = false),
             LibraryItem(PLAYLISTS, "Playlists", browsable = true, playable = false),
         )
-        id == ROOT -> folder("/")
         isPlaylist(id) -> playlist(id).filter { it.track() != null }.mapIndexed { i, entry -> entry.item(inPlaylist(id, i)) }
         else -> folder(id)
     }
@@ -93,7 +99,7 @@ class MusicLibrary(
         val playlists = listing.filter { !it.isDirectory && isPlaylist(it.path) }.sortedBy { it.name.lowercase() }.map {
             LibraryItem(it.path, it.name.substringBeforeLast('.'), browsable = true, playable = true)
         }
-        val tracks = listing.filter(::isTrack).sortedBy { it.name.lowercase() }.map { entry ->
+        val tracks = listing.filter { isTrack(it) && links.signs(it.source ?: it.path) }.sortedBy { it.name.lowercase() }.map { entry ->
             val segments = entry.path.trim('/').split('/')
             val underMusic = segments.size == 4 && segments[0] == "music"
             LibraryItem(

@@ -263,7 +263,6 @@ class AppContainer(
             session.dav,
             session.links(),
             cover = { album -> thumbnails.cover(album, COVER_PIXELS) },
-            stratus = session.dav.isStratusAtOrigin(),
             now = { getTimeMillis() / 1000 },
         )
         return library to session.trust

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -54,11 +55,12 @@ class MusicLibraryTest {
             "/music/Autechre/Amber/01 Foil.flac",
         ),
         "/playlists/" to listing("/playlists/Mix.m3u8"),
+        "/trash/Old/" to listing("/trash/Old/song.mp3"),
     )
 
     private val covers = mutableListOf<String>()
 
-    private fun library(stratus: Boolean = true, search: String? = null) = MusicLibrary(
+    private fun library(search: String? = null, key: ShareKey = ShareKey.of(ByteArray(32) { 1 })) = MusicLibrary(
         DavClient(
             HttpClient(
                 MockEngine { request ->
@@ -74,9 +76,8 @@ class MusicLibraryTest {
             ),
             "https://host/",
         ),
-        ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 })),
+        ShareLinks("https://host/", "edu", key),
         cover = { album -> covers += album; Thumbnail.Picture(byteArrayOf(7)) },
-        stratus = stratus,
         now = { 1_700_000_000 },
     )
 
@@ -86,8 +87,20 @@ class MusicLibraryTest {
     }
 
     @Test
-    fun anywhereElseTheRootIsTheServersRoot() = runTest {
-        assertEquals(listOf("/files", "/music"), library(stratus = false).children(MusicLibrary.ROOT).map { it.id })
+    fun aServerWithNoKeyToSignWithOffersNothingAtAll() = runTest {
+        val keyless = library(search = listing("/music/Autechre/Amber/"), key = ShareKey { null })
+        assertFalse(keyless.plays)
+        assertEquals(emptyList(), keyless.children(MusicLibrary.ROOT))
+        assertEquals(emptyList(), keyless.children("/music/Autechre/Amber/"))
+        assertNull(keyless.queue("/music/Autechre/Amber/01 Foil.flac"))
+        assertNull(keyless.queue("/playlists/Mix.m3u8"))
+        assertEquals(emptyList(), keyless.search("amber"))
+    }
+
+    @Test
+    fun aTrackThatCannotBeSignedIsNotARow() = runTest {
+        // Outside files/ and with no source to sign in its place.
+        assertEquals(emptyList(), library().children("/trash/Old/"))
     }
 
     @Test

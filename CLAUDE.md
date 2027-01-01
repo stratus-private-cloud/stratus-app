@@ -571,9 +571,11 @@ Three surfaces, and no more than three:
    **The Android service is a `MediaLibraryService`** (stratus-app#267),
    because a library is what Android Auto, a watch and the Assistant read.
    - **The tree is `MusicLibrary`, in common code.** Each node is a WebDAV
-     path: a folder opens and an audio file plays. On a Stratus the root is
-     `music/` and `playlists/`. Anywhere else it is the server's root, so a car
-     works against any server.
+     path: a folder opens and an audio file plays, and the root is `music/`
+     and `playlists/`. **Only a Stratus has one** (stratus-app#349): what
+     plays is a signed link, so a server with no key used to be offered as a
+     tree of its own in which nothing played. It has no rows now, and the car
+     is answered with an error that says why.
    - **A car sends an id and nothing else.** `onSetMediaItems` turns it into
      the same signed links a tap makes, and plays from it to the end of its
      album. A track chosen inside a playlist plays that playlist, which is why

@@ -1,5 +1,6 @@
 package dev.stratus.core.backup
 
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.stratus.core.crypto.sha256
 import dev.stratus.core.dav.DavClient
 import io.ktor.client.HttpClient
@@ -18,8 +19,11 @@ class FreeUpSpaceTest {
         override suspend fun access() = MediaAccess.Full
         override suspend fun sources() = listOf(MediaSource("camera", "Camera", assets.size))
         override suspend fun assets(from: Set<String>, addedAfterEpochMs: Long) = assets
-        override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource =
-            Buffer().apply { write(bytes.getValue(localId)) }
+        var opened = 0
+        override suspend fun open(localId: String, part: AssetPart, from: Long): RawSource {
+            opened++
+            return Buffer().apply { write(bytes.getValue(localId)) }
+        }
     }
 
     private val layout = RemoteLayout()
@@ -97,5 +101,31 @@ class FreeUpSpaceTest {
             queued = setOf("one"),
         )
         assertEquals(emptyList(), freed.localIds)
+    }
+
+    @Test
+    fun aPhotographIsReadOnceAndForgottenWhenItIsGone() = runTest {
+        // stratus-app#321: minutes of hashing each time the screen opened.
+        val digests = BackupDatabase(BundledSQLiteDriver().open(":memory:")).digests()
+        val one = photo("one", a)
+        val held = """<multistatus xmlns="DAV:"><response><href>${layout.pathFor(one)}</href><propstat><prop><resourcetype/>""" +
+            """<getcontentlength>3</getcontentlength><getetag>"${hex(a)}"</getetag></prop>""" +
+            """<status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"""
+        val dav = DavClient(HttpClient(MockEngine { respond(held, HttpStatusCode.MultiStatus) }), "https://host/")
+        val roll = Roll(listOf(one), mapOf("one" to a))
+        val free = FreeUpSpace(roll, layout, dav, digests)
+
+        assertEquals(listOf("one"), free.find(setOf("camera"), emptySet()).localIds)
+        assertEquals(listOf("one"), free.find(setOf("camera"), emptySet()).localIds)
+        assertEquals(1, roll.opened)
+
+        // The same id at another moment or another size is another photograph.
+        assertEquals(hex(a), digests.of(one))
+        assertEquals(null, digests.of(one.copy(capturedAtEpochMs = one.capturedAtEpochMs + 1)))
+        assertEquals(null, digests.of(one.copy(sizeBytes = 4)))
+
+        // And one that has left the phone is forgotten.
+        FreeUpSpace(Roll(emptyList(), emptyMap()), layout, dav, digests).find(setOf("camera"), emptySet())
+        assertEquals(null, digests.of(one))
     }
 }

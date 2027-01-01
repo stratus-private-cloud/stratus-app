@@ -1,5 +1,7 @@
 package dev.stratus.core.media
 
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.stratus.core.backup.BackupDatabase
 import dev.stratus.core.backup.Connection
 import dev.stratus.core.backup.Connections
 import dev.stratus.core.dav.DavClient
@@ -51,6 +53,7 @@ class ThumbnailsTest {
     private suspend fun thumbnails(
         type: String = "image/jpeg",
         keepBytes: Long = Thumbnails.KEEP_BYTES,
+        onDisk: KeptThumbnails? = null,
         answer: suspend (HttpRequestData) -> Pair<HttpStatusCode, String>,
     ): Thumbnails {
         val engine = MockEngine { request ->
@@ -67,7 +70,7 @@ class ThumbnailsTest {
         val instances = ServerStore(MemoryStore())
         instances.put(Server("http://host/", "edu"), Credentials("edu", "secret"))
         val connections = Connections { Connection(http, DavClient(http, it.baseUrl)) }
-        return Thumbnails(instances, connections, keepBytes = keepBytes) { clock }
+        return Thumbnails(instances, connections, keepBytes = keepBytes, now = { clock }, onDisk = onDisk?.let { { it } })
     }
 
     @Test
@@ -231,5 +234,34 @@ class ThumbnailsTest {
         full = false
         clock += 1_000
         assertIs<Thumbnail.Picture>(thumbs.of("/files/a.jpg", 300))
+    }
+
+    @Test
+    fun aPictureOutlivesTheProcessThatFetchedIt() = runTest {
+        // stratus-app#320: a cold start downloaded the whole grid again.
+        val database = BackupDatabase(BundledSQLiteDriver().open(":memory:"))
+        val first = thumbnails(onDisk = database.thumbnails()) { HttpStatusCode.OK to "jpeg" }
+        assertIs<Thumbnail.Picture>(first.of("/files/a.jpg", 300, "\"1\""))
+
+        // Another life: nothing in memory, and nothing sent.
+        val second = thumbnails(onDisk = database.thumbnails()) { HttpStatusCode.ServiceUnavailable to "5" }
+        assertEquals("jpeg", assertIs<Thumbnail.Picture>(second.of("/files/a.jpg", 300, "\"1\"")).bytes.decodeToString())
+        assertEquals(1, seen.size)
+
+        // Signing out empties it with the rest.
+        database.clear()
+        assertIs<Thumbnail.NotNow>(second.of("/files/b.jpg", 300))
+        assertNull(database.thumbnails().get("http://host/ /files/a.jpg 300 \"1\""))
+    }
+
+    @Test
+    fun whatIsKeptOnDiskIsBoundedOldestFirst() = runTest {
+        val connection = BundledSQLiteDriver().open(":memory:")
+        BackupDatabase(connection).migrate()
+        val kept = KeptThumbnails(connection, most = 1000)
+        repeat(64) { kept.put("k$it", ByteArray(100), at = it.toLong()) }
+
+        assertNull(kept.get("k0"))
+        assertEquals(100, kept.get("k63")?.size)
     }
 }

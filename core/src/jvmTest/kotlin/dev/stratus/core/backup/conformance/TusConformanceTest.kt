@@ -89,9 +89,6 @@ class TusConformanceTest {
         val outcome = transport.send(target, null, uploadBody(::source))
         assertTrue(outcome is UploadOutcome.Done, "was $outcome")
 
-        // tus reports no ETag of its own; the one that comes back is the
-        // SHA-256 WebDAV gives for what was actually stored.
-        assertEquals(dav.stat(target.path).etag, outcome.etag)
         val read = dav.read(target.path) { it.readRemaining().readByteArray() }
         assertTrue(read.contentEquals(bytes), "a file went out and came back different")
     }

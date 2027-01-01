@@ -3,6 +3,7 @@ package dev.stratus.core.media
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.backup.Connections
 import dev.stratus.core.dav.DavPath
+import dev.stratus.core.files.Sections
 import dev.stratus.core.server.ServerStore
 import dev.stratus.core.share.ShareLinks
 import io.ktor.client.HttpClient
@@ -71,6 +72,8 @@ class Thumbnails(
     atOnce: Int = AT_ONCE,
     private val keepBytes: Long = KEEP_BYTES,
     private val now: () -> Long = { getTimeMillis() },
+    /** Where a picture outlives the process (stratus-app#320); null keeps them in memory alone. */
+    private val onDisk: (suspend () -> KeptThumbnails)? = null,
 ) {
     private val slots = Semaphore(atOnce)
     private val lock = Mutex()
@@ -134,13 +137,36 @@ class Thumbnails(
         return slots.withPermit { recall(key) ?: left() ?: keep(key, fetch(connection.http, url)) }
     }
 
-    private suspend fun recall(key: String): Thumbnail.Picture? = lock.withLock {
-        // Taken out and put back so that iteration order is least recently used first.
-        kept.remove(key)?.also { kept[key] = it }
+    private suspend fun recall(key: String): Thumbnail.Picture? {
+        lock.withLock {
+            // Taken out and put back so that iteration order is least recently used first.
+            kept.remove(key)?.also { kept[key] = it }
+        }?.let { return it }
+        // A cache that cannot be read is a picture fetched again and nothing worse.
+        val stored = try {
+            onDisk?.invoke()?.get(key)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return Thumbnail.Picture(stored).also { remember(key, it) }
     }
 
     private suspend fun keep(key: String, answer: Thumbnail): Thumbnail {
         if (answer !is Thumbnail.Picture || answer.bytes.size > keepBytes) return answer
+        remember(key, answer)
+        try {
+            onDisk?.invoke()?.put(key, answer.bytes, now())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Kept in memory all the same.
+        }
+        return answer
+    }
+
+    private suspend fun remember(key: String, answer: Thumbnail.Picture) {
         lock.withLock {
             kept.put(key, answer)?.let { keptBytes -= it.bytes.size }
             keptBytes += answer.bytes.size
@@ -150,7 +176,6 @@ class Thumbnails(
                 oldest.remove()
             }
         }
-        return answer
     }
 
     private suspend fun fetch(http: HttpClient, url: String): Thumbnail = try {
@@ -206,6 +231,22 @@ class Thumbnails(
         private const val DEFAULT_WAIT = 5_000L
         private const val LONGEST_WAIT = 30_000L
     }
+}
+
+/**
+ * What a listing draws beside a row on a Stratus, or null for a row with no
+ * picture: an album's cover and a person's face hang off their folders
+ * (stratus-backend#541), and a photograph, a recording and a face's
+ * photograph have thumbnails. Decided by where the row is, which is the
+ * server's layout and so this module's to know (stratus-app#323).
+ */
+suspend fun Thumbnails.tile(entry: DavResource, width: Int): Thumbnail? = when {
+    entry.isDirectory && Sections.depth(entry.path, Sections.MUSIC) == 2 -> cover(entry.path, width)
+    entry.isDirectory && Sections.depth(entry.path, Sections.PEOPLE) == 1 -> cover(entry.path, width)
+    !entry.isDirectory && Sections.depth(entry.path, Sections.PEOPLE) == 2 -> of(entry, width)
+    !entry.isDirectory && Sections.depth(entry.path, Sections.PHOTOS) == 3 -> of(entry, width)
+    !entry.isDirectory && Sections.depth(entry.path, Sections.VIDEOS) == 3 -> of(entry, width)
+    else -> null
 }
 
 /**

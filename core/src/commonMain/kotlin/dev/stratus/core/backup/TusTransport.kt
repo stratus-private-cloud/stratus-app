@@ -39,7 +39,7 @@ import kotlinx.io.RawSource
 class TusTransport(
     private val http: HttpClient,
     private val endpoint: String,
-    /** Whether the file is there and with what ETag, neither of which tus itself reports. */
+    /** Whether the file is there, which tus itself does not report, asked only when an upload is picked up again. */
     private val held: suspend (UploadTarget) -> Held,
 ) : Transport {
 
@@ -55,21 +55,11 @@ class TusTransport(
         body: UploadBody,
         begun: suspend (Resume) -> Unit,
     ): UploadOutcome = try {
-        val existing = resume?.handle
-        if (existing == null) {
-            tus.begin(target)?.let { handle ->
-                begun(Resume(handle, 0))
-                append(target, handle, 0, body)
-            } ?: UploadOutcome.Failed(FailureKind.Transient, "the server would not start the upload")
-        } else {
-            when (val reached = tus.offsetOf(existing)) {
-                TusProtocol.Reached.Gone -> settled(held(target))
-                is TusProtocol.Reached.Refused -> reached.failed()
-                is TusProtocol.Reached.At -> if (reached.offset >= target.size) {
-                    settled(held(target))
-                } else {
-                    append(target, existing, reached.offset, body)
-                }
+        when (val start = tus.start(target, resume, held)) {
+            is TusProtocol.Start.Over -> start.outcome
+            is TusProtocol.Start.From -> {
+                if (start.fresh) begun(Resume(start.handle, 0))
+                append(target, start.handle, start.offset, body)
             }
         }
     } catch (e: CancellationException) {
@@ -127,9 +117,10 @@ class TusTransport(
 
         val reached = response.headers[TusProtocol.UPLOAD_OFFSET]?.toLongOrNull() ?: from
         return if (reached >= target.size) {
-            // The server's own word that it finished, so a file that cannot
-            // be asked about costs the ETag and nothing else.
-            UploadOutcome.Done((held(target) as? Held.There)?.etag)
+            // The server's own word that it finished. The path used to be
+            // asked about as well, for an ETag nothing reads: a round trip
+            // per file, fifty thousand on a first backup (stratus-app#316).
+            UploadOutcome.Done(null)
         } else {
             UploadOutcome.Interrupted(Resume(handle, reached))
         }

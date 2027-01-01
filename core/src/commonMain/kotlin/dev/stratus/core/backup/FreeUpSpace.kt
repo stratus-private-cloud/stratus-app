@@ -33,6 +33,8 @@ class FreeUpSpace(
     private val assets: AssetSource,
     private val layout: RemoteLayout,
     private val dav: DavClient,
+    /** What was hashed before, or null to read everything every time. */
+    private val digests: Digests? = null,
 ) {
     /** [checked] is told the bytes hashed so far and of how many. */
     suspend fun find(
@@ -40,7 +42,9 @@ class FreeUpSpace(
         queued: Set<String>,
         checked: (done: Long, of: Long) -> Unit = { _, _ -> },
     ): Freeable {
-        val candidates = assets.assets(sources).filter { it.motion == null && it.localId !in queued }
+        val library = assets.assets(sources)
+        digests?.keepOnly(library.mapTo(mutableSetOf()) { it.localId })
+        val candidates = library.filter { it.motion == null && it.localId !in queued }
         val byFolder = candidates.groupBy { layout.directoryFor(it) }
 
         val toHash = mutableListOf<Pair<Asset, String>>()
@@ -63,9 +67,9 @@ class FreeUpSpace(
         var done = 0L
         val verified = mutableListOf<Asset>()
         for ((asset, etag) in toHash) {
-            val digest = assets.open(asset.localId, AssetPart.Still).use { source ->
+            val digest = digests?.of(asset) ?: assets.open(asset.localId, AssetPart.Still).use { source ->
                 hashOf(source) { read -> checked(done + read, of) }
-            }
+            }.also { digests?.keep(asset, it) }
             done += asset.sizeBytes
             checked(done, of)
             if (digest == etag) verified += asset

@@ -242,6 +242,9 @@ class UploadQueue(
     suspend fun outstanding(origin: Origin? = null): List<PendingUpload> =
         if (origin == null) pending.all() else pending.all(origin)
 
+    /** Whether a pass would find something to send right now: one row read off the index. */
+    suspend fun runnable(origin: Origin? = null): Boolean = pending.next(now(), origin) != null
+
     /** How much is left, counted rather than read. */
     suspend fun left(origin: Origin? = null): Int = summary(origin).total
 

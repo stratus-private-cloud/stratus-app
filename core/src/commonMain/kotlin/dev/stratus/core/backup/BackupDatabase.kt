@@ -1,6 +1,7 @@
 package dev.stratus.core.backup
 
 import androidx.sqlite.SQLiteConnection
+import dev.stratus.core.media.KeptThumbnails
 import dev.stratus.core.sql.use
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.CoroutineDispatcher
@@ -60,6 +61,16 @@ class BackupDatabase(
         return BackupMark(connection, io)
     }
 
+    suspend fun digests(): Digests {
+        ready()
+        return Digests(connection, io)
+    }
+
+    suspend fun thumbnails(): KeptThumbnails {
+        ready()
+        return KeptThumbnails(connection, io)
+    }
+
     suspend fun recentFolders(): RecentFolders {
         ready()
         return RecentFolders(connection, io)
@@ -77,7 +88,7 @@ class BackupDatabase(
      * is a pass away from being queued again. So an older file is dropped.
      *
      * The rule from here is the ordinary one: a migration is added, never
-     * edited, and the next number is 10.
+     * edited, and the next number is 13.
      */
     suspend fun migrate() = withContext(io) {
         if (version() < 7) rewrite()
@@ -93,10 +104,39 @@ class BackupDatabase(
             connection.execSQL("CREATE TABLE recent_folders (path TEXT PRIMARY KEY, used_at INTEGER NOT NULL)")
             connection.execSQL("PRAGMA user_version = 9")
         }
+        if (version() < 10) {
+            // What is sent next is asked once a file, newest first, and the
+            // primary key alone made each of those a scan and a sort of the
+            // whole queue -- fifty thousand rows of it on a first backup
+            // (stratus-app#314). A ticket is looked up when the system
+            // answers, and almost no row has one.
+            connection.execSQL("CREATE INDEX pending_newest ON pending (taken_at DESC, path)")
+            connection.execSQL("CREATE INDEX pending_ticket ON pending (ticket) WHERE ticket IS NOT NULL")
+            connection.execSQL("PRAGMA user_version = 10")
+        }
+        if (version() < 11) {
+            // What a photograph hashes to, so that Free up space reads each
+            // one once (stratus-app#321).
+            connection.execSQL(
+                "CREATE TABLE digests (local_id TEXT PRIMARY KEY, size INTEGER NOT NULL, " +
+                    "taken_at INTEGER NOT NULL, sha256 TEXT NOT NULL)",
+            )
+            connection.execSQL("PRAGMA user_version = 11")
+        }
+        if (version() < 12) {
+            // The server's pictures of files, kept across a restart
+            // (stratus-app#320). A table with a rowid on purpose: the blobs
+            // are what is large, and they are better off the key's own tree.
+            connection.execSQL(
+                "CREATE TABLE thumbnails (key TEXT PRIMARY KEY, size INTEGER NOT NULL, " +
+                    "fetched_at INTEGER NOT NULL, bytes BLOB NOT NULL)",
+            )
+            connection.execSQL("PRAGMA user_version = 12")
+        }
     }
 
     private fun rewrite() {
-        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders")) {
+        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests", "thumbnails")) {
             connection.execSQL("DROP TABLE IF EXISTS $table")
         }
 
@@ -176,7 +216,7 @@ class BackupDatabase(
     suspend fun clear() {
         ready()
         withContext(io) {
-            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders")) {
+            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders", "thumbnails")) {
                 connection.prepare("DELETE FROM $table").use { statement -> statement.step() }
             }
         }

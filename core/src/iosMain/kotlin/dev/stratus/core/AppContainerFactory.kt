@@ -39,21 +39,6 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
 /**
- * See the Android twin.
- *
- * The trust policy is honoured here as it is there (stratus-app#58): the
- * system judges first, and only a certificate it refused is compared against
- * what somebody has vouched for. See [darwinTrust] for the two places the
- * platform forces a different shape.
- */
-/**
- * One per process, like the Android twin and for the same reason it gives:
- * two containers are two connections to one SQLite file, and the status poll
- * met the backup's writes as `database is locked`. On iOS there are now three
- * callers in one process -- the interface, the File Provider and the delegate
- * a background transfer relaunches us to run -- so it matters more, not less.
- */
-/**
  * One container per process, like the Android twin and for the reason it
  * gives: two are two connections to one SQLite file, and the status poll met
  * the backup's writes as `database is locked`. iOS now has three callers in
@@ -107,6 +92,14 @@ fun uploadsForEvents(delivered: () -> Unit) {
     uploads.connect()
 }
 
+/**
+ * See the Android twin.
+ *
+ * The trust policy is honoured here as it is there (stratus-app#58): the
+ * system judges first, and only a certificate it refused is compared against
+ * what somebody has vouched for. See [darwinTrust] for the two places the
+ * platform forces a different shape.
+ */
 private fun build(registersDomains: Boolean): AppContainer {
     val secure = CachedSecureStore(KeychainSecureStore(accessGroup = sharedKeychainGroup()))
     // Built before the container because the container's transports close over
@@ -114,7 +107,7 @@ private fun build(registersDomains: Boolean): AppContainer {
     lateinit var holder: AppContainer
     val uploads = BackgroundUploads(
         settle = { ticket, answer -> holder.backup.settle(ticket, answer) },
-        topUp = { holder.backup.pass() },
+        topUp = { holder.backup.pass(look = false) },
     )
     uploadSession = uploads
     return AppContainer(

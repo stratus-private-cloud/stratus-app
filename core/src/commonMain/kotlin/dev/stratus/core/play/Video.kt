@@ -1,6 +1,7 @@
 package dev.stratus.core.play
 
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.files.FILM_EXTENSIONS
 import dev.stratus.core.net.TrustPolicy
 import dev.stratus.core.share.ShareLife
 import dev.stratus.core.share.ShareLinks
@@ -74,4 +75,4 @@ private fun isVideo(entry: DavResource): Boolean {
 
 private const val HLS = "hls=index.m3u8"
 private val PLAYED_AS_THEY_ARE = setOf("mp4", "m4v", "mov")
-private val VIDEO = PLAYED_AS_THEY_ARE + setOf("mkv", "webm", "avi", "wmv", "ts", "3gp", "mpg", "mpeg")
+private val VIDEO = FILM_EXTENSIONS

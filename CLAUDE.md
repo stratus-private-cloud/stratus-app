@@ -121,6 +121,15 @@ are made:
   the rule underneath is that **nothing writes an absence down**: Android
   re-asks when it binds the row, and scrolling back is the retry.
 
+  **The app's own grid does ask again, and a picture outlives the process**
+  (stratus-app#320). A tile sits out the wait it was given and tries a few
+  times while it is on screen. What was fetched is kept in the cache
+  database as well as in memory -- `KeptThumbnails`, sixty-four megabytes,
+  oldest fetched first, emptied with the rest on signing out -- so a cold
+  start draws the grid without asking. And the screen keeps the last
+  sixty-four tiles it decoded (`TilePictures`), because one scrolled back
+  was the JPEG decoded again behind an icon.
+
   It also found the reason none of this had ever been visible. The address is
   signed, and it was signed **with a clock of zero** -- a link that expired on
   the second of January 1970 -- which `readable` answers with a `403` before it
@@ -253,12 +262,18 @@ Three things in that shape are worth keeping:
   row is skipped, so a pass with nothing to stop it spooled the whole camera
   roll into tmp. `HandOverBudget` -- eight files or half a gigabyte, one large
   file always -- ends a pass as `InFlight`, and the system relaunching the app
-  to report runs a short pass that hands over the next few. A spool no live
+  to report runs a short pass that hands over the next few. **That pass does
+  not look at the camera roll while rows are ready** (stratus-app#315,
+  `pass(look = false)`): enumerating a large library did not fit in the
+  seconds a relaunch has, and then nothing was handed over. A spool no live
   task claims is swept at the start of a pass.
 - **The split falls where tus already split.** `TusTransport.append` was
   written to send everything left in one request, so the control plane is
   `begin` and `offsetOf` -- still Ktor, still shared through `TusProtocol` --
-  and the bytes are the third request. Nothing had to be taken apart.
+  and the bytes are the third request. Nothing had to be taken apart. What
+  comes before the bytes -- begin, or ask where it got to, and what a gone
+  or finished upload is worth -- is `TusProtocol.start`, once for both
+  (stratus-app#325), so `TusTransportTest` covers the half iOS runs too.
 
 **A `HEAD` never settles an upload** (stratus-app#298). A `PATCH` answered
 with the whole length is the server's word that the file is there. A `HEAD`
@@ -348,7 +363,10 @@ offers nothing. A Live Photo and whatever is still queued are left alone.
 The hash is `fastSha256`, fed a piece at a time: the platform's
 `MessageDigest` on Android, which runs on the CPU's SHA instructions and was
 eight times the speed of the one-file `Sha256` the pins use, measured on the
-JVM; iOS, which frees nothing yet, gets that one. Android moves what was proved to the system's trash with
+JVM; iOS, which frees nothing yet, gets that one. **What a photograph
+hashes to is remembered** (stratus-app#321), in `digests`, by its id with its
+size and moment, so the second visit reads nothing it read on the first; the
+server's half is never remembered. Android moves what was proved to the system's trash with
 `createTrashRequest`, which asks first and keeps it thirty days; iOS has no
 half yet, since a deletion nobody can test on a device is the last thing to
 ship unproved.
@@ -375,6 +393,14 @@ all of it away. Measured against stratus-backend, ten thousand files in one
 folder: 6.70 MB and 1.43 s for `allprop`, 4.11 MB and 0.18 s for the five. The
 list lives next to the parser that reads them and the request is built from it,
 so the two cannot drift.
+
+**And it is parsed as it arrives** (stratus-app#318): the body was read into
+a string first, megabytes held beside the rows they became. `ChannelReader`
+hands the XML parser the response's channel instead, on a thread that may
+wait, since the parser pulls and the network suspends. It is the library's
+own `Reader`, which it marks internal -- the only door its parser has that is
+not a whole string. A listing is also timed by silence and not as a whole,
+as a transfer is.
 
 A path is therefore a key, and a key has to have one form. **The trailing slash
 on a collection's href is normalised away where the multistatus is parsed**, and

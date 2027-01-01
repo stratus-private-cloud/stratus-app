@@ -43,7 +43,6 @@ import dev.stratus.core.net.hostPortOf
 import dev.stratus.core.net.stratusHttpClient
 import dev.stratus.core.share.LinkSharing
 import dev.stratus.core.share.LinkSupport
-import dev.stratus.core.share.ShareKey
 import dev.stratus.core.share.ShareLinks
 import dev.stratus.core.share.Sharing
 import dev.stratus.core.session.Ask
@@ -57,6 +56,8 @@ import dev.stratus.core.store.TrustStore
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.http.Url
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Everything the app is made of, assembled where the platform pieces are known.
@@ -111,8 +112,10 @@ class AppContainer(
     private val trust = TrustStore(secure)
 
     // Kept because the browser and the caster both ask, and the answer belongs
-    // to the server rather than to either of them.
+    // to the server rather than to either of them. Both ask at once, when the
+    // signed-in screen is built, which is what the lock is for.
     private var links: LinkSupport? = null
+    private val linksLock = Mutex()
 
     // Kept rather than built per call, because a client is a connection pool
     // and a pool nobody keeps is a handshake per request (stratus-app#151).
@@ -175,32 +178,47 @@ class AppContainer(
         instances.clear()
         database.clear()
         connections.clear()
-        links = null
+        linksLock.withLock { links = null }
         foldersChanged(emptyList())
     }
 
     /**
-     * How to reach the server carrying nothing at all.
-     *
-     * The same trust as everywhere else -- a pinned certificate is still pinned
-     * -- and deliberately no credentials: a check for whether a signed link
-     * works would succeed against any server if it were authenticated.
+     * The server somebody is signed in to and what reaching it takes, said
+     * once: every factory below began with the same four lines
+     * (stratus-app#324). Null when nobody is signed in.
      */
-    private suspend fun linkSupportFor(instance: Server): LinkSupport {
-        links?.let { return it }
-        val policy = TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)])
-        return LinkSupport(stratusHttpClient(engine(policy), null)).also { links = it }
+    private inner class Session(val instance: Server, val credentials: Credentials, val connection: Connection, val pin: String?) {
+        val dav get() = connection.dav
+        val trust get() = TrustPolicy(pin)
+
+        /**
+         * What signs links for the server, with its key asked for now so the
+         * first link does not wait on it. The key is the connection's, so
+         * every signer made here shares one.
+         */
+        suspend fun links(): ShareLinks {
+            dav.shareKey.load()
+            return ShareLinks(instance.baseUrl, credentials.username, dav.shareKey)
+        }
+
+        /**
+         * How to reach the server carrying nothing at all.
+         *
+         * The same trust as everywhere else -- a pinned certificate is still
+         * pinned -- and deliberately no credentials: a check for whether a
+         * signed link works would succeed against any server if it were
+         * authenticated.
+         */
+        suspend fun linkSupport(): LinkSupport = linksLock.withLock {
+            links ?: LinkSupport(stratusHttpClient(engine(trust), null)).also { links = it }
+        }
     }
 
-    /**
-     * What signs links for the server, with its key asked for now so the
-     * first link does not wait on it. The key is the connection's, so every
-     * signer made here shares one.
-     */
-    private suspend fun linksFor(instance: Server, credentials: Credentials): ShareLinks {
-        val key = connections.to(instance)?.dav?.shareKey ?: ShareKey { null }
-        key.load()
-        return ShareLinks(instance.baseUrl, credentials.username, key)
+    private suspend fun session(): Session? {
+        val instance = instances.instance() ?: return null
+        val credentials = instances.credentials() ?: return null
+        val connection = connections.to(instance) ?: return null
+        return Session(instance, credentials, connection, trust.pins()[hostPortOf(instance.baseUrl)])
     }
 
     /**
@@ -209,16 +227,14 @@ class AppContainer(
      * and the sender this phone has.
      */
     suspend fun cast(scope: CoroutineScope): CastController? {
-        val instance = instances.instance() ?: return null
-        val credentials = instances.credentials() ?: return null
+        val session = session() ?: return null
         return CastController(
             caster = caster,
-            links = linksFor(instance, credentials),
+            links = session.links(),
             // A television has nobody to ask about a certificate, so a server
             // vouched for by this device alone is one it cannot fetch from.
-            certificateIsPinned = Url(instance.baseUrl).protocol.name == "https" &&
-                hostPortOf(instance.baseUrl) in trust.pins(),
-            support = linkSupportFor(instance),
+            certificateIsPinned = Url(session.instance.baseUrl).protocol.name == "https" && session.pin != null,
+            support = session.linkSupport(),
             scope = scope,
         )
     }
@@ -226,13 +242,12 @@ class AppContainer(
     /** Playing music in the app, or null where this platform has no player or nobody is signed in. */
     suspend fun music(scope: CoroutineScope): MusicController? {
         val player = player ?: return null
-        val instance = instances.instance() ?: return null
-        val credentials = instances.credentials() ?: return null
+        val session = session() ?: return null
         return MusicController(
             player,
-            linksFor(instance, credentials),
+            session.links(),
             cover = { album -> thumbnails.cover(album, COVER_PIXELS) },
-            trust = TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)]),
+            trust = session.trust,
             scope = scope,
         )
     }
@@ -243,29 +258,22 @@ class AppContainer(
      * Null when nobody is signed in.
      */
     suspend fun musicLibrary(): Pair<MusicLibrary, TrustPolicy>? {
-        val instance = instances.instance() ?: return null
-        val credentials = instances.credentials() ?: return null
-        val connection = connections.to(instance) ?: return null
+        val session = session() ?: return null
         val library = MusicLibrary(
-            connection.dav,
-            linksFor(instance, credentials),
+            session.dav,
+            session.links(),
             cover = { album -> thumbnails.cover(album, COVER_PIXELS) },
-            stratus = connection.dav.isStratusAtOrigin(),
+            stratus = session.dav.isStratusAtOrigin(),
             now = { getTimeMillis() / 1000 },
         )
-        return library to TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)])
+        return library to session.trust
     }
 
     /** Playing films in the app, or null where this platform cannot or nobody is signed in. */
     suspend fun videos(): VideoController? {
         val screen = videoScreen ?: return null
-        val instance = instances.instance() ?: return null
-        val credentials = instances.credentials() ?: return null
-        return VideoController(
-            screen,
-            linksFor(instance, credentials),
-            TrustPolicy(trust.pins()[hostPortOf(instance.baseUrl)]),
-        )
+        val session = session() ?: return null
+        return VideoController(screen, session.links(), session.trust)
     }
 
     /**
@@ -275,7 +283,7 @@ class AppContainer(
      * server's: a picker and a listing asking at once are the same forty
      * requests (stratus-app#130).
      */
-    val thumbnails = Thumbnails(instances, connections)
+    val thumbnails = Thumbnails(instances, connections, onDisk = { database.thumbnails() })
 
     /**
      * The library as a tree of documents, for the platform's own file picker.
@@ -290,37 +298,31 @@ class AppContainer(
     /** What setting this phone's calendars and contacts up would hand over, or null when nothing would. */
     suspend fun calendarSetup(): CalendarSetup? {
         val handoff = calendars ?: return null
-        val instance = instances.instance() ?: return null
-        val credentials = instances.credentials() ?: return null
-        val stratus = !handoff.toDavx5 && isStratusAtOrigin()
-        return calendarSetup(instance.baseUrl, credentials, handoff.toDavx5, stratus)
+        val session = session() ?: return null
+        val stratus = !handoff.toDavx5 && session.dav.isStratusAtOrigin()
+        return calendarSetup(session.instance.baseUrl, session.credentials, handoff.toDavx5, stratus)
     }
 
     suspend fun openCalendars(setup: CalendarSetup) {
         calendars?.open(setup)
     }
 
-    /** Null when nobody is signed in, which is the only state it can be built from. */
     /** Whether the server is a Stratus pointed at its origin, so the app can show its sections. */
-    suspend fun isStratusAtOrigin(): Boolean {
-        val instance = instances.instance() ?: return false
-        return connections.to(instance)?.dav?.isStratusAtOrigin() == true
-    }
+    suspend fun isStratusAtOrigin(): Boolean = session()?.dav?.isStratusAtOrigin() == true
 
+    /** Null when nobody is signed in, which is the only state it can be built from. */
     suspend fun browser(
         scope: CoroutineScope,
         floor: String = "/",
         timeline: Boolean = false,
         trash: Boolean = false,
     ): BrowserController? {
-        val instance = instances.instance() ?: return null
-        val connection = connections.to(instance) ?: return null
-        val credentials = instances.credentials() ?: return null
+        val session = session() ?: return null
         return BrowserController(
-            connection.dav,
+            session.dav,
             handoff,
             scope,
-            Sharing(linksFor(instance, credentials), sharing, linkSupportFor(instance)),
+            Sharing(session.links(), sharing, session.linkSupport()),
             floor,
             timeline,
             uploads = picked?.let { QueuedHandUploads(backup) },
@@ -329,25 +331,14 @@ class AppContainer(
     }
 
     /** Today's photograph from an earlier year, for the home screen widget (stratus-app#266). */
-    suspend fun memory(year: Int, month: Int, day: Int): Memory? {
-        val instance = instances.instance() ?: return null
-        val connection = connections.to(instance) ?: return null
-        return memoryOn(connection.dav, year, month, day)
-    }
+    suspend fun memory(year: Int, month: Int, day: Int): Memory? =
+        session()?.let { memoryOn(it.dav, year, month, day) }
 
     /** The screen saver's photographs (stratus-app#271); null signed out or on a server with no timeline. */
-    suspend fun slideshow(seed: Long): List<DavResource>? {
-        val instance = instances.instance() ?: return null
-        val connection = connections.to(instance) ?: return null
-        return slideshow(connection.dav, seed)
-    }
+    suspend fun slideshow(seed: Long): List<DavResource>? = session()?.let { slideshow(it.dav, seed) }
 
     /** Finding a file by a word of its name, where the server has the method. */
-    suspend fun search(scope: CoroutineScope): SearchController? {
-        val instance = instances.instance() ?: return null
-        val connection = connections.to(instance) ?: return null
-        return SearchController(connection.dav, scope)
-    }
+    suspend fun search(scope: CoroutineScope): SearchController? = session()?.let { SearchController(it.dav, scope) }
 }
 
 /** Big enough for a lock screen, small enough to hand to a player with every track of an album. */

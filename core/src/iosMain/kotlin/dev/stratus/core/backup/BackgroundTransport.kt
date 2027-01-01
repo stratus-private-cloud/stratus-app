@@ -45,26 +45,9 @@ class BackgroundTusTransport(
         begun: suspend (Resume) -> Unit,
     ): UploadOutcome {
         alreadyThere(dav, target)?.let { return it }
-        // Where the server is, asked rather than assumed -- the same rule the
-        // in-process transport follows, and for the same reason: a client can
-        // believe it is somewhere the server does not agree with.
-        val handle = resume?.handle
-        val (at, from) = if (handle == null) {
-            (tus.begin(target) ?: return UploadOutcome.Failed(
-                FailureKind.Transient,
-                "the server would not start the upload",
-            )) to 0L
-        } else {
-            when (val reached = tus.offsetOf(handle)) {
-                // Asked again and not taken from the answer above: a `HEAD`
-                // is where a server finishes what its `PATCH` could not.
-                TusProtocol.Reached.Gone -> return settled(held(dav, target))
-                is TusProtocol.Reached.Refused -> return reached.failed()
-                is TusProtocol.Reached.At -> {
-                    if (reached.offset >= target.size) return settled(held(dav, target))
-                    handle to reached.offset
-                }
-            }
+        val (at, from) = when (val start = tus.start(target, resume) { held(dav, it) }) {
+            is TusProtocol.Start.Over -> return start.outcome
+            is TusProtocol.Start.From -> start.handle to start.offset
         }
 
         val request = NSMutableURLRequest.requestWithURL(NSURL(string = at)).apply {

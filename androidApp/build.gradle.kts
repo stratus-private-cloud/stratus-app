@@ -51,6 +51,14 @@ android {
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
+    // The languages of dev.stratus.core.i18n and no others (stratus-app#390):
+    // the libraries bring their own strings in eighty, and a player's
+    // controls in Catalan around an app in English would be two languages on
+    // one screen.
+    androidResources {
+        localeFilters += listOf("en", "es")
+    }
+
     // AGP's list of dependencies is encrypted with a key of Google's, so nobody
     // else can read it, and F-Droid refuses an APK that carries one. The
     // bundle Play is sent keeps its own.

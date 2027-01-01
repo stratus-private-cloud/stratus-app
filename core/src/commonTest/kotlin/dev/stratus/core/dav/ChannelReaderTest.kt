@@ -30,7 +30,7 @@ class ChannelReaderTest {
         while (true) {
             val got = reader.read(into, 0, into.size)
             if (got < 0) break
-            append(into, 0, got)
+            appendRange(into, 0, got)
         }
     }
 

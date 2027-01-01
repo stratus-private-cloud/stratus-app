@@ -3,14 +3,16 @@ package dev.stratus.core.media
 import dev.stratus.core.dav.DavClient
 import dev.stratus.core.dav.DavError
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.i18n.plural
 import kotlin.random.Random
 
 /** A photograph from an earlier year, and what to call it. */
 data class Memory(val photo: DavResource, val yearsAgo: Int, val onTheDay: Boolean) {
     val caption: String
-        get() {
-            val ago = if (yearsAgo == 1) "A year ago" else "$yearsAgo years ago"
-            return if (onTheDay) "$ago today" else "This month, ${ago.lowercase()}"
+        get() = if (onTheDay) {
+            plural(yearsAgo, "A year ago today", "{0} years ago today")
+        } else {
+            plural(yearsAgo, "This month, a year ago", "This month, {0} years ago")
         }
 }
 

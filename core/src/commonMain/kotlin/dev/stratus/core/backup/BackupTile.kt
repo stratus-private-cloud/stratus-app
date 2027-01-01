@@ -1,5 +1,7 @@
 package dev.stratus.core.backup
 
+import dev.stratus.core.i18n.t
+
 /**
  * What a Quick Settings tile says about the backup (stratus-app#265).
  *
@@ -18,19 +20,19 @@ data class BackupTile(val subtitle: String, val look: Look, val tap: Tap) {
 
 /** The tile for [state], or for a backup with nothing to back up to when null. */
 fun backupTile(state: BackupState?): BackupTile = when (state) {
-    null -> BackupTile("Not set up", BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
+    null -> BackupTile(t("Not set up"), BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
 
-    BackupState.NeverRun -> BackupTile("Not run yet", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
+    BackupState.NeverRun -> BackupTile(t("Not run yet"), BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
-    is BackupState.Idle -> BackupTile("Up to date", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
+    is BackupState.Idle -> BackupTile(t("Up to date"), BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
-    is BackupState.Working -> BackupTile("${state.left} to go", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
+    is BackupState.Working -> BackupTile(t("{0} to go", state.left), BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
 
     is BackupState.Waiting -> BackupTile(
         when (state.reason) {
-            WaitingReason.ForWifi -> "Waiting for wifi"
-            WaitingReason.InTheSystemsHands -> "${state.left} sending"
-            WaitingReason.ForARetry, WaitingReason.ForTheNextPass -> "${state.left} waiting"
+            WaitingReason.ForWifi -> t("Waiting for wifi")
+            WaitingReason.InTheSystemsHands -> t("{0} sending", state.left)
+            WaitingReason.ForARetry, WaitingReason.ForTheNextPass -> t("{0} waiting", state.left)
         },
         BackupTile.Look.Active,
         BackupTile.Tap.BackUpNow,
@@ -38,11 +40,11 @@ fun backupTile(state: BackupState?): BackupTile = when (state) {
 
     is BackupState.NeedsYou -> when (state.reason) {
         AttentionReason.TheLibraryIsNotReadable ->
-            BackupTile("No photo access", BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
+            BackupTile(t("No photo access"), BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
         is AttentionReason.SomethingWillNotSend ->
-            BackupTile("${state.affected} won't upload", BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
+            BackupTile(t("{0} won't upload", state.affected), BackupTile.Look.Inactive, BackupTile.Tap.OpenTheApp)
     }
 }
 
 /** What the tile says between a tap and the pass it started being seen. */
-val startingTile = BackupTile("Starting…", BackupTile.Look.Active, BackupTile.Tap.BackUpNow)
+val startingTile get() = BackupTile(t("Starting…"), BackupTile.Look.Active, BackupTile.Tap.BackUpNow)

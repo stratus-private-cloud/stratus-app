@@ -13,6 +13,7 @@ import dev.stratus.core.backup.AndroidPickedFiles
 import dev.stratus.core.backup.BackupWorker
 import dev.stratus.core.backup.ShareOutcome
 import dev.stratus.core.backup.ShareTargets
+import dev.stratus.core.i18n.t
 import kotlinx.coroutines.launch
 
 /**
@@ -41,9 +42,13 @@ class ShareActivity : ComponentActivity() {
 
     private fun said(outcome: ShareOutcome): String = when (outcome) {
         is ShareOutcome.Queued ->
-            (if (outcome.count == 1) "Uploading to " else "Uploading ${outcome.count} files to ") + outcome.folder
-        ShareOutcome.SignedOut -> "Sign in to a server in Stratus first"
-        ShareOutcome.NotAFile -> "Stratus uploads files, not text or links"
+            if (outcome.count == 1) {
+                t("Uploading to {0}", outcome.folder)
+            } else {
+                t("Uploading {0} files to {1}", outcome.count, outcome.folder)
+            }
+        ShareOutcome.SignedOut -> t("Sign in to a server in Stratus first")
+        ShareOutcome.NotAFile -> t("Stratus uploads files, not text or links")
     }
 
     @Suppress("DEPRECATION")

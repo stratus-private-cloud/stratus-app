@@ -1624,6 +1624,16 @@ again**, the one configuration change that does (see #302 above): nothing
 on screen subscribes to a language. The emulator is in English, so the
 end-to-end suite reads the keys.
 
+**Three things are said where Kotlin is not running, and each is the
+platform's own file**: what Android lists the tile, the screen saver and the
+widget under (`values-es`), the reason iOS shows when it asks for the local
+network (`InfoPlist.strings`), and the share extension's one alert
+(`Localizable.strings`), which is another process with no catalogue in it.
+That extension carries an `en.lproj` as well, or Spanish would be the only
+language it has to offer anybody. **What stays English** is what is not a
+sentence to somebody: the backup log, what a server answered in its own
+words, and the folders a backup and a share make.
+
 ## Marks (stratus-app#195)
 
 **Every mark is a character of a Material Symbols subset**, drawn by

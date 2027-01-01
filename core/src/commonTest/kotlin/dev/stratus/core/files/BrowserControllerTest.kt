@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
 import kotlinx.io.Sink
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,8 +39,15 @@ private class RecordingHandoff : FileHandoff {
         hold?.await()
         opened += name
     }
+    /** Set, a save reads the file as a real one does, so a refusal is the save's to meet. */
+    var reads = false
+    val several = mutableListOf<List<String>>()
     override suspend fun save(name: String, contentType: String?, body: suspend (Sink) -> Unit) {
+        if (reads) body(Buffer())
         saved += name
+    }
+    override suspend fun sendSeveral(files: List<Outgoing>) {
+        several += files.map { it.name }
     }
     override suspend fun send(name: String, contentType: String?, body: suspend (Sink) -> Unit, link: suspend () -> String?) {
         sent += name
@@ -580,6 +588,52 @@ class BrowserControllerTest {
         assertEquals(listOf("a.txt"), handoff.opened)
         assertEquals(listOf("a.txt"), handoff.saved)
         assertEquals(listOf("a.txt"), handoff.sent)
+    }
+
+    @Test
+    fun everyFileTickedIsDownloadedAndARefusedOneDoesNotStopTheRest() = runTest {
+        handoff.reads = true
+        val browser = controller(this) { request ->
+            when {
+                request.method.value != "GET" -> HttpStatusCode.MultiStatus to
+                    listing("/files/a.txt" to false, "/files/b.txt" to false, "/files/c.txt" to false, "/files/dir" to true)
+                request.url.encodedPath.endsWith("b.txt") -> HttpStatusCode.NotFound to ""
+                else -> HttpStatusCode.OK to "some bytes"
+            }
+        }
+        browser.start()
+        browser.settled().entries.forEach(browser::toggle)
+
+        browser.saveSelected()
+        val state = browser.settled()
+
+        // The folder has no bytes of its own, and b was gone by then.
+        assertEquals(listOf("a.txt", "c.txt"), handoff.saved)
+        assertEquals(BrowserFailure.Transfer("b.txt"), state.failure)
+        assertTrue(state.selected.isEmpty())
+    }
+
+    @Test
+    fun severalTickedAreSentTogetherAndOneAloneIsSentAsAFileIs() = runTest {
+        val browser = controller(this) { request ->
+            if (request.method.value == "GET") HttpStatusCode.OK to "some bytes"
+            else HttpStatusCode.MultiStatus to listing("/files/a.txt" to false, "/files/b.txt" to false)
+        }
+        browser.start()
+        val (a, b) = browser.settled().entries
+
+        browser.toggle(a)
+        browser.toggle(b)
+        browser.sendSelected()
+        browser.settled()
+        assertEquals(listOf(listOf("a.txt", "b.txt")), handoff.several)
+
+        browser.toggle(a)
+        browser.sendSelected()
+        browser.settled()
+        assertEquals(listOf("a.txt"), handoff.sent)
+        assertEquals(1, handoff.several.size)
+        assertTrue(browser.state.value.selected.isEmpty())
     }
 
     @Test

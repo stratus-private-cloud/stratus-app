@@ -172,6 +172,11 @@ fun BrowserScreen(
                                 onClick = controller::askToDeleteSelected,
                                 modifier = Modifier.semantics { contentDescription = "Delete the selected" },
                             ) { Symbol(Glyph.DELETE, Modifier.clearAndSetSemantics {}) }
+                            // Only files have bytes to hand over, so a selection of
+                            // folders alone has nothing more to offer (stratus-app#329).
+                            if (state.entries.any { it.path in state.selected && !it.isDirectory }) {
+                                SelectionMenu(controller)
+                            }
                         } else {
                             if (onUpload != null) {
                                 IconButton(
@@ -284,6 +289,22 @@ fun BrowserScreen(
         is Confirmation.Share -> ShareDialog(pending.target, controller)
         is Confirmation.Details -> DetailsDialog(pending, controller)
         null -> {}
+    }
+}
+
+/** What else can be done with everything ticked, behind the bar's three dots. */
+@Composable
+private fun SelectionMenu(controller: BrowserController) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = "Actions on the selected" },
+        ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
+            Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+        }
     }
 }
 

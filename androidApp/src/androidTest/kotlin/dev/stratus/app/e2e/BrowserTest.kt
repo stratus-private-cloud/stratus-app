@@ -248,6 +248,25 @@ class BrowserTest : E2E() {
         assertEquals(listOf("kept.txt"), Stratus.names("/$unique/"))
     }
 
+    // stratus-app#329
+    @Test
+    fun severalAreSelectedAndDownloadedTogether() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/$unique-a.bin", ByteArray(1_000))
+        Stratus.file("/$unique/$unique-b.bin", ByteArray(2_000))
+        signedIn()
+        tap(unique)
+
+        see("$unique-a.bin").performTouchInput { longClick() }
+        tap("$unique-b.bin")
+        ui.onNodeWithContentDescription("Actions on the selected").performClick()
+        tap("Download")
+
+        ui.waitUntil(20_000) { Phone.downloads("$unique-b.bin").isNotEmpty() }
+        assertEquals(listOf(1_000L), Phone.downloads("$unique-a.bin"))
+        assertEquals(listOf(2_000L), Phone.downloads("$unique-b.bin"))
+    }
+
     @Test
     fun downloadingKeepsACopyInDownloads() {
         val bytes = ByteArray(200_000) { (it % 251).toByte() }

@@ -661,6 +661,13 @@ Three surfaces, and no more than three:
    its own line, which is what was asked for. Holding used to open the row's
    menu, and the three dots are that menu now.
 
+   **And downloaded or sent** (stratus-app#329), from the three dots the
+   selection's bar has: `saveSelected` keeps a copy of each in turn, in one
+   job, since fifty at once would queue behind the five requests a host is
+   allowed; `sendSelected` is `FileHandoff.sendSeveral`, one
+   `ACTION_SEND_MULTIPLE` or one share sheet, with no link beside it. A
+   folder ticked is left out of both.
+
    **Films play full screen**, on a `VideoScreen` each platform implements:
    an activity of its own with Media3's `PlayerView` on Android, and
    `AVPlayerViewController` on iOS. Which URL is common code

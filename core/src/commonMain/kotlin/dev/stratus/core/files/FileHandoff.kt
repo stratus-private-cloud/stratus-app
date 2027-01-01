@@ -28,4 +28,16 @@ interface FileHandoff {
      * are in, so its check runs while they download.
      */
     suspend fun send(name: String, contentType: String?, body: suspend (Sink) -> Unit, link: suspend () -> String?)
+
+    /**
+     * Sends several files to another app at once (stratus-app#329), with no
+     * link beside them: a link is to one thing. One sheet per file where a
+     * platform has nothing better.
+     */
+    suspend fun sendSeveral(files: List<Outgoing>) {
+        for (file in files) send(file.name, file.contentType, file.body) { null }
+    }
 }
+
+/** A file on its way out: what it is called, what it is, and what writes its bytes. */
+class Outgoing(val name: String, val contentType: String?, val body: suspend (Sink) -> Unit)

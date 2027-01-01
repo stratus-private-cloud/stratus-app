@@ -1,6 +1,7 @@
 package dev.stratus.core.files
 
 import dev.stratus.core.dav.DavResource
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,7 +21,7 @@ class TimelineOrderTest {
      * photograph sent from another phone are named nothing like a backup.
      */
     @Test
-    fun aMonthIsInTheOrderTheWebShowsIt() {
+    fun aMonthIsInTheOrderTheWebShowsIt() = runTest {
         val listing = listOf(
             DavResource("/photos/2025/11/2025-11-02_090000_IMG_1.abc.heic", false, taken = "2025-11-02T09:00:00"),
             DavResource("/photos/2025/11/Screenshot_20251110.png", false, lastModifiedEpochMs = wallClockEpochMs("2025-11-10T12:00:00")),

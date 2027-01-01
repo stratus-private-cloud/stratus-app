@@ -784,6 +784,18 @@ class BrowserControllerTest {
     }
 
     @Test
+    fun aFilmInTheTimelineIsSharedByWhereItReallyIs() = runTest {
+        val browser = controller(this, answer = listingOf("/videos/2026" to true))
+        val film = DavResource("/videos/2026/10/clip.mp4", isDirectory = false, source = "/files/camera/clip.mp4")
+
+        browser.ask(Confirmation.Share(film))
+        browser.confirmShare(ShareLife.ADay)
+
+        val link = requireNotNull(sheet.links.first { it != null })
+        assertTrue(link.startsWith("http://host/files/camera/clip.mp4?k="), "was $link")
+    }
+
+    @Test
     fun sharingHandsTheSystemALinkAndNothingGoesToTheServer() = runTest {
         val browser = controller(this, answer = listingOf("/files/photos/a.txt" to false))
         browser.start()

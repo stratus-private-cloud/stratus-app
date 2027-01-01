@@ -367,9 +367,10 @@ its dimensions, the camera, how long it lasts and where it was -- the nearest
 town, which the server names from a table of its own, and the coordinates,
 with a button that opens them in the phone's maps app. Nothing about the place
 is looked up from the phone; the coordinates leave it only for the maps app,
-when that button is pressed. The photo viewer has the same Details behind ⓘ, and a tile
-in Photos or Videos, which has no menu, shows it when it is the only one
-selected. The indexer's half is Stratus's own properties
+when that button is pressed. The photo viewer has the same Details behind ⓘ. **A tile
+in Photos or Videos has its menu in the bar**: hold it, and while it is the
+only one selected the bar's three dots are everything a row's menu has --
+download, send, cast, share a link, Details. The indexer's half is Stratus's own properties
 (stratus-backend#502); any other server answers without them and the dialog
 is what the listing knew.
 

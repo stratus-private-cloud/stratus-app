@@ -661,6 +661,11 @@ Three surfaces, and no more than three:
    its own line, which is what was asked for. Holding used to open the row's
    menu, and the three dots are that menu now.
 
+   **One alone has its whole menu there** (stratus-app#332), which is the
+   only menu a tile has: a film in Videos could be played and nothing else.
+   It is the row's own `Actions`, so a link is signed by `source` as a cast
+   is, and Rename is left out of anything a generated collection lists.
+
    **And downloaded or sent** (stratus-app#329), from the three dots the
    selection's bar has: `saveSelected` keeps a copy of each in turn, in one
    job, since fifty at once would queue behind the five requests a host is

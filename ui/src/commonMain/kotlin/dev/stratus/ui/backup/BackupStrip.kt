@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.backup.BackupState
+import dev.stratus.core.i18n.plural
+import dev.stratus.core.i18n.t
 
 /**
  * One line, always visible, above whatever else is on screen.
@@ -36,32 +38,34 @@ fun BackupStrip(state: BackupState, onOpen: () -> Unit) {
 }
 
 internal fun oneLine(state: BackupState): String = when (state) {
-    BackupState.NeverRun -> "Backup has not run yet"
+    BackupState.NeverRun -> t("Backup has not run yet")
 
     is BackupState.Idle ->
-        if (state.uploaded > 0) "Backed up ${state.uploaded} ${things(state.uploaded)}" else "Everything is backed up"
+        if (state.uploaded > 0) {
+            plural(state.uploaded, "Backed up {0} photograph", "Backed up {0} photographs")
+        } else {
+            t("Everything is backed up")
+        }
 
     is BackupState.Working ->
-        "Backing up — ${state.left} to go" + (state.current?.let { ": ${it.substringAfterLast('/')}" } ?: "")
+        t("Backing up — {0} to go", state.left) + (state.current?.let { ": ${it.substringAfterLast('/')}" } ?: "")
 
     is BackupState.Waiting ->
         if (state.reason == dev.stratus.core.backup.WaitingReason.ForWifi) {
             // The one waiting reason worth naming in a line this short: it is
             // the only one somebody can do something about from here.
-            "${state.left} waiting for wifi, ${size(state.bytesLeft)}"
+            t("{0} waiting for wifi, {1}", state.left, size(state.bytesLeft))
         } else {
-            "${state.left} waiting, ${size(state.bytesLeft)}"
+            t("{0} waiting, {1}", state.left, size(state.bytesLeft))
         }
 
     is BackupState.NeedsYou -> when (state.reason) {
         is dev.stratus.core.backup.AttentionReason.TheLibraryIsNotReadable ->
-            "Stratus cannot read your photographs"
+            t("Stratus cannot read your photographs")
         is dev.stratus.core.backup.AttentionReason.SomethingWillNotSend ->
-            "${state.affected} ${things(state.affected)} will not upload"
+            plural(state.affected, "{0} photograph will not upload", "{0} photographs will not upload")
     }
 }
-
-private fun things(count: Int) = if (count == 1) "photograph" else "photographs"
 
 internal fun size(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"

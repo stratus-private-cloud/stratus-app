@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import dev.stratus.core.cast.CastController
 import dev.stratus.core.cast.CastState
 import dev.stratus.core.cast.clockOf
+import dev.stratus.core.i18n.t
 
 /**
  * What is playing on a screen, and the controls for it (stratus-app#153).
@@ -38,19 +39,19 @@ internal fun CastControls(cast: CastController, playing: CastState.Playing) {
 
     Column {
         ListItem(
-            headlineContent = { Text("Playing on ${playing.device.name}") },
+            headlineContent = { Text(t("Playing on {0}", playing.device.name)) },
             supportingContent = { Text(playing.item.title) },
             trailingContent = {
                 Row {
                     val now = playback
                     if (now != null) {
                         if (now.paused) {
-                            TextButton(onClick = cast::resume) { Text("Play") }
+                            TextButton(onClick = cast::resume) { Text(t("Play")) }
                         } else {
-                            TextButton(onClick = cast::pause) { Text("Pause") }
+                            TextButton(onClick = cast::pause) { Text(t("Pause")) }
                         }
                     }
-                    TextButton(onClick = cast::stop) { Text("Stop") }
+                    TextButton(onClick = cast::stop) { Text(t("Stop")) }
                 }
             },
         )
@@ -77,7 +78,7 @@ internal fun CastControls(cast: CastController, playing: CastState.Playing) {
             val volume = now.volume
             if (volume != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Volume", style = MaterialTheme.typography.labelSmall)
+                    Text(t("Volume"), style = MaterialTheme.typography.labelSmall)
                     Slider(
                         value = turning ?: volume.toFloat(),
                         onValueChange = { turning = it },

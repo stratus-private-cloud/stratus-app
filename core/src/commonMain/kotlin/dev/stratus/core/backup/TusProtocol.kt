@@ -54,6 +54,40 @@ class TusProtocol(private val http: HttpClient, val endpoint: String) {
         return response.headers[UPLOAD_OFFSET]?.toLongOrNull()?.let { Reached.At(it) } ?: Reached.Refused(status)
     }
 
+    /**
+     * Where the next byte goes, or what the upload already came to: the
+     * steps before any body is sent, once for both transports
+     * (stratus-app#325). The in-process one and the background one each
+     * wrote them out, and the second copy is the one no test here reaches.
+     *
+     * The server is asked where it is and never assumed: a client can believe
+     * it is somewhere the server does not agree with. [held] is asked again
+     * for an upload tus no longer answers for, and not taken from an earlier
+     * answer -- a `HEAD` is where a server finishes what its `PATCH` could not.
+     */
+    suspend fun start(target: UploadTarget, resume: Resume?, held: suspend (UploadTarget) -> Held): Start {
+        val handle = resume?.handle
+            ?: return begin(target)?.let { Start.From(it, 0, fresh = true) }
+                ?: Start.Over(UploadOutcome.Failed(FailureKind.Transient, "the server would not start the upload"))
+        return when (val reached = offsetOf(handle)) {
+            Reached.Gone -> Start.Over(settled(held(target)))
+            is Reached.Refused -> Start.Over(reached.failed())
+            is Reached.At -> if (reached.offset >= target.size) {
+                Start.Over(settled(held(target)))
+            } else {
+                Start.From(handle, reached.offset, fresh = false)
+            }
+        }
+    }
+
+    sealed interface Start {
+        /** Send from [offset] to [handle]; [fresh] for an upload just created, which the row has not heard of. */
+        data class From(val handle: String, val offset: Long, val fresh: Boolean) : Start
+
+        /** Nothing to send: it is there, gone, or could not be asked. */
+        data class Over(val outcome: UploadOutcome) : Start
+    }
+
     /** A `Location` may be a path; everything after it has to be absolute. */
     fun absolute(location: String): String =
         if (location.startsWith("http")) location else originOf(endpoint) + location

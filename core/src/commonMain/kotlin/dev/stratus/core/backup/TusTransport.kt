@@ -55,21 +55,11 @@ class TusTransport(
         body: UploadBody,
         begun: suspend (Resume) -> Unit,
     ): UploadOutcome = try {
-        val existing = resume?.handle
-        if (existing == null) {
-            tus.begin(target)?.let { handle ->
-                begun(Resume(handle, 0))
-                append(target, handle, 0, body)
-            } ?: UploadOutcome.Failed(FailureKind.Transient, "the server would not start the upload")
-        } else {
-            when (val reached = tus.offsetOf(existing)) {
-                TusProtocol.Reached.Gone -> settled(held(target))
-                is TusProtocol.Reached.Refused -> reached.failed()
-                is TusProtocol.Reached.At -> if (reached.offset >= target.size) {
-                    settled(held(target))
-                } else {
-                    append(target, existing, reached.offset, body)
-                }
+        when (val start = tus.start(target, resume, held)) {
+            is TusProtocol.Start.Over -> start.outcome
+            is TusProtocol.Start.From -> {
+                if (start.fresh) begun(Resume(start.handle, 0))
+                append(target, start.handle, start.offset, body)
             }
         }
     } catch (e: CancellationException) {

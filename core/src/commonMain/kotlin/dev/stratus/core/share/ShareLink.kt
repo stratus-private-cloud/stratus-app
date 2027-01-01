@@ -34,6 +34,12 @@ enum class ShareLife(val seconds: Long?) {
 class ShareLinks(private val baseUrl: String, private val owner: String, val key: ShareKey) {
 
     /**
+     * Whether [link] would answer anything for [path], without signing one:
+     * asked of every row of a listing to decide what its menu offers.
+     */
+    fun signs(path: String): Boolean = key.bytes != null && signable(path) != null
+
+    /**
      * The URL to send somebody, with a signature on it, or null when the path
      * is not one the server can sign for.
      *

@@ -80,4 +80,12 @@ class MusicControllerTest {
         testScheduler.advanceUntilIdle()
         assertTrue(player.played.isEmpty())
     }
+
+    @Test
+    fun aTrackNoLinkCanBeSignedForIsNotOffered() = runTest {
+        // Any server that is not a Stratus: no key, so nothing to hand a player.
+        val keyless = ShareLinks("https://host/", "edu", ShareKey { null })
+        val music = MusicController(player, keyless, { Thumbnail.None }, TrustPolicy(), this) { 1_700_000_000 }
+        assertTrue(!music.canPlay(track("04 Nine.mp3")))
+    }
 }

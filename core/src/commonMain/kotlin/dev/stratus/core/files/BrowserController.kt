@@ -480,6 +480,63 @@ class BrowserController(
         if (targets.isNotEmpty()) ask(Confirmation.DeleteSeveral(targets))
     }
 
+    /** The files ticked, in the order they are listed; a folder has no bytes of its own to hand over. */
+    private fun selectedFiles(): List<DavResource> {
+        val state = mutable.value
+        return state.entries.filter { it.path in state.selected && !it.isDirectory }
+    }
+
+    /**
+     * Keeps a copy of every file ticked (stratus-app#329), one after another
+     * in a job of its own like any transfer: fifty at once would be fifty
+     * requests queued behind the five the client allows a host. One the
+     * server refuses does not stop the rest; one it never answers does.
+     */
+    fun saveSelected() = transferSeveral { files ->
+        for (file in files) {
+            try {
+                handoff.save(file.name, file.contentType, file.body)
+            } catch (e: DavError) {
+                mutable.update { it.copy(failure = it.failure ?: BrowserFailure.Transfer(file.name)) }
+            }
+        }
+    }
+
+    /** Sends every file ticked to another app at once; one alone is [sendFile], link and all. */
+    fun sendSelected() {
+        selectedFiles().singleOrNull()?.let {
+            clearSelection()
+            return sendFile(it)
+        }
+        transferSeveral { files -> handoff.sendSeveral(files) }
+    }
+
+    private fun transferSeveral(hand: suspend (List<Outgoing>) -> Unit) {
+        val files = selectedFiles()
+        if (files.isEmpty()) return
+        mutable.update { it.copy(transfers = it.transfers + 1, failure = null, selected = emptySet()) }
+        scope.launch {
+            // Which file was on its way when it failed, for the sentence that says so.
+            var going = files.first().name
+            try {
+                hand(
+                    files.map { file ->
+                        Outgoing(file.name, file.contentType) { sink ->
+                            going = file.name
+                            dav.read(file.path) { channel -> channel.writeTo(sink) }
+                        }
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutable.update { it.copy(failure = BrowserFailure.Transfer(going)) }
+            } finally {
+                mutable.update { it.copy(transfers = it.transfers - 1) }
+            }
+        }
+    }
+
     /**
      * One `DELETE` per file, in the order they are listed, which is what
      * WebDAV has and what makes each a line of its own in a Stratus's trash.

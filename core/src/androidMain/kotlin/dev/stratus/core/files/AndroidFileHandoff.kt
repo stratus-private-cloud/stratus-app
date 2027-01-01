@@ -58,6 +58,20 @@ class AndroidFileHandoff(private val context: Context) : FileHandoff {
         context.startActivity(chooser)
     }
 
+    override suspend fun sendSeveral(files: List<Outgoing>) {
+        // A folder each, since two months of a timeline can both hold an IMG_0001.
+        val uris = ArrayList(files.mapIndexed { at, file -> cached(file.name, file.body, "several/$at") })
+        val types = files.map { it.contentType ?: "application/octet-stream" }.distinct()
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(files.first().name.sanitised(), uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     @RequiresApi(34)
     private fun copyLink(name: String, link: String): ChooserAction {
         val copy = Intent(context, CopyLinkReceiver::class.java)
@@ -77,8 +91,8 @@ class AndroidFileHandoff(private val context: Context) : FileHandoff {
      * file:// URI has been refused since Android 7 and the failure is a crash
      * in the other app.
      */
-    private suspend fun cached(name: String, body: suspend (Sink) -> Unit): Uri {
-        val file = File(context.cacheDir, "handoff").apply { mkdirs() }.resolve(name.sanitised())
+    private suspend fun cached(name: String, body: suspend (Sink) -> Unit, under: String = ""): Uri {
+        val file = File(context.cacheDir, "handoff").resolve(under).apply { mkdirs() }.resolve(name.sanitised())
         writeTo(Path(file.absolutePath), body)
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }

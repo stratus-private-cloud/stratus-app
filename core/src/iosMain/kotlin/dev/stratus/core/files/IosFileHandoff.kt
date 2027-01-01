@@ -30,12 +30,24 @@ class IosFileHandoff : FileHandoff {
     override suspend fun send(name: String, contentType: String?, body: suspend (Sink) -> Unit, link: suspend () -> String?) =
         present(name, body)
 
-    private suspend fun present(name: String, body: suspend (Sink) -> Unit) {
-        val path = Path(NSTemporaryDirectory() + name.substringAfterLast('/').ifEmpty { "download" })
-        SystemFileSystem.sink(path).buffered().use { body(it) }
+    override suspend fun sendSeveral(files: List<Outgoing>) {
+        // A folder each, since two months of a timeline can both hold an IMG_0001.
+        show(files.mapIndexed { at, file -> written(file.name, file.body, "several-$at/") })
+    }
 
+    private suspend fun present(name: String, body: suspend (Sink) -> Unit) = show(listOf(written(name, body)))
+
+    private suspend fun written(name: String, body: suspend (Sink) -> Unit, under: String = ""): Path {
+        val folder = Path(NSTemporaryDirectory() + under)
+        SystemFileSystem.createDirectories(folder)
+        val path = Path(folder, name.substringAfterLast('/').ifEmpty { "download" })
+        SystemFileSystem.sink(path).buffered().use { body(it) }
+        return path
+    }
+
+    private fun show(paths: List<Path>) {
         val sheet = UIActivityViewController(
-            activityItems = listOf(NSURL.fileURLWithPath(path.toString())),
+            activityItems = paths.map { NSURL.fileURLWithPath(it.toString()) },
             applicationActivities = null,
         )
         // keyWindow is deprecated and still the only one-liner that works across

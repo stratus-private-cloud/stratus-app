@@ -356,7 +356,9 @@ browser and it opens where it was pointed.
 Holding a row or a tile selects it, and tapping others adds them; the bar
 then deletes the lot, asking once. Each is deleted on its own -- one `DELETE`
 each, so on a Stratus each is a line of its own in the trash -- and one the
-server refuses does not stop the rest.
+server refuses does not stop the rest. The bar's three dots download the
+files selected, one after another, or send them together to another app;
+folders among them are left out, since a folder has no bytes of its own.
 
 A row's menu has Details: its type, size, date, ETag and path, which is what
 the listing already knew -- and on a Stratus the half its indexer read, asked

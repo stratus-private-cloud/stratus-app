@@ -57,10 +57,10 @@ class BackupIndexTest {
         // The property the whole design exists for: no local state at all, and
         // the answer to "have I already uploaded this" comes back anyway.
         val photo = asset()
-        val (index, _) = indexOver(serverHolding(layout.pathFor(photo)))
+        val (index, cache) = indexOver(serverHolding(layout.pathFor(photo)))
 
         assertEquals(1, index.walk(listOf(photo)))
-        assertEquals(emptyList(), index.missing(listOf(photo)))
+        assertEquals(emptyList(), cache.missing(layout, listOf(photo)))
     }
 
     @Test
@@ -75,7 +75,7 @@ class BackupIndexTest {
         index.walk(listOf(deleted, kept))
 
         assertTrue(cache.has(layout.pathFor(deleted)))
-        assertEquals(emptyList(), index.missing(listOf(deleted, kept)))
+        assertEquals(emptyList(), cache.missing(layout, listOf(deleted, kept)))
     }
 
     @Test
@@ -99,7 +99,7 @@ class BackupIndexTest {
         val september = List(20) { asset(at = utcMillis(2026, 9, it + 1, 0, 0, 0), name = "IMG_$it.HEIC") }
         val august = List(20) { asset(at = utcMillis(2026, 8, it + 1, 0, 0, 0), name = "IMG_$it.HEIC") }
         val engine = serverHolding()
-        val (index, _) = indexOver(engine)
+        val (index, cache) = indexOver(engine)
 
         index.walk(september + august)
         assertEquals(2, engine.requestHistory.size)
@@ -110,28 +110,28 @@ class BackupIndexTest {
         // A folder that does not exist is not a failure; it is a month nobody has
         // uploaded anything for yet.
         val photo = asset()
-        val (index, _) = indexOver(serverHolding())
+        val (index, cache) = indexOver(serverHolding())
         assertEquals(0, index.walk(listOf(photo)))
-        assertEquals(listOf(photo), index.missing(listOf(photo)))
+        assertEquals(listOf(photo), cache.missing(layout, listOf(photo)))
     }
 
     @Test
     fun countsALivePhotoAsMissingUntilBothHalvesAreThere() = runTest {
         // Half a Live Photo is worse than neither.
         val live = asset(motion = MotionPart("IMG_0001.MOV", 1_200_000))
-        val (index, _) = indexOver(serverHolding(layout.pathFor(live)))
+        val (index, cache) = indexOver(serverHolding(layout.pathFor(live)))
 
         index.walk(listOf(live))
-        assertEquals(listOf(live), index.missing(listOf(live)))
+        assertEquals(listOf(live), cache.missing(layout, listOf(live)))
     }
 
     @Test
     fun countsALivePhotoAsDoneWhenBothAre() = runTest {
         val live = asset(motion = MotionPart("IMG_0001.MOV", 1_200_000))
-        val (index, _) = indexOver(serverHolding(layout.pathFor(live), layout.motionPathFor(live)!!))
+        val (index, cache) = indexOver(serverHolding(layout.pathFor(live), layout.motionPathFor(live)!!))
 
         index.walk(listOf(live))
-        assertEquals(emptyList(), index.missing(listOf(live)))
+        assertEquals(emptyList(), cache.missing(layout, listOf(live)))
     }
 
 }

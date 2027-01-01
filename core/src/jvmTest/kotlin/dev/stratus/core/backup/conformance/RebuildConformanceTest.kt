@@ -2,8 +2,10 @@ package dev.stratus.core.backup.conformance
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import dev.stratus.core.backup.Asset
+import dev.stratus.core.backup.BackupCache
 import dev.stratus.core.backup.BackupDatabase
 import dev.stratus.core.backup.BackupIndex
+import dev.stratus.core.backup.missing
 import dev.stratus.core.backup.utcMillis
 import dev.stratus.core.backup.MotionPart
 import dev.stratus.core.backup.RemoteLayout
@@ -40,11 +42,10 @@ class RebuildConformanceTest {
 
     private val layout = RemoteLayout("rebuild-${Random.nextLong().toULong().toString(16)}")
 
-    private suspend fun emptyIndex() = BackupIndex(
-        layout,
-        BackupDatabase(BundledSQLiteDriver().open(":memory:")).also { it.migrate() }.cache(),
-        dav,
-    )
+    private suspend fun emptyIndex(): Pair<BackupIndex, BackupCache> {
+        val cache = BackupDatabase(BundledSQLiteDriver().open(":memory:")).also { it.migrate() }.cache()
+        return BackupIndex(layout, cache, dav) to cache
+    }
 
     private suspend fun putAt(path: String) {
         // MKCOL makes one level at a time, which is also what the rebuild's
@@ -70,9 +71,9 @@ class RebuildConformanceTest {
         val assets = listOf(asset(1), asset(2), asset(3, month = 8))
         for (a in assets) putAt(layout.pathFor(a))
 
-        val index = emptyIndex()
+        val (index, cache) = emptyIndex()
         assertEquals(3, index.walk(assets))
-        assertEquals(emptyList(), index.missing(assets))
+        assertEquals(emptyList(), cache.missing(layout, assets))
     }
 
     @Test
@@ -81,9 +82,9 @@ class RebuildConformanceTest {
         val never = asset(11)
         putAt(layout.pathFor(uploaded))
 
-        val index = emptyIndex()
+        val (index, cache) = emptyIndex()
         index.walk(listOf(uploaded, never))
-        assertEquals(listOf(never), index.missing(listOf(uploaded, never)))
+        assertEquals(listOf(never), cache.missing(layout, listOf(uploaded, never)))
     }
 
     @Test
@@ -93,14 +94,14 @@ class RebuildConformanceTest {
         val photo = asset(20)
         putAt(layout.pathFor(photo))
 
-        val index = emptyIndex()
+        val (index, cache) = emptyIndex()
         index.walk(listOf(photo))
-        assertEquals(emptyList(), index.missing(listOf(photo)))
+        assertEquals(emptyList(), cache.missing(layout, listOf(photo)))
 
         dav.delete(layout.pathFor(photo))
         index.walk(listOf(photo))
 
-        assertEquals(emptyList(), index.missing(listOf(photo)), "a deletion was undone by the next walk")
+        assertEquals(emptyList(), cache.missing(layout, listOf(photo)), "a deletion was undone by the next walk")
     }
 
     @Test
@@ -108,12 +109,12 @@ class RebuildConformanceTest {
         val live = asset(25, motion = MotionPart("IMG_25.MOV", 28))
         putAt(layout.pathFor(live))
 
-        val index = emptyIndex()
+        val (index, cache) = emptyIndex()
         index.walk(listOf(live))
-        assertEquals(listOf(live), index.missing(listOf(live)))
+        assertEquals(listOf(live), cache.missing(layout, listOf(live)))
 
         putAt(layout.motionPathFor(live)!!)
         index.walk(listOf(live))
-        assertEquals(emptyList(), index.missing(listOf(live)))
+        assertEquals(emptyList(), cache.missing(layout, listOf(live)))
     }
 }

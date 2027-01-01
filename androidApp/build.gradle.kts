@@ -17,20 +17,15 @@ plugins {
 // A key for sideloading and nothing more: when there are stable releases they
 // get one of their own. Absent the secrets -- in a fork, or on a laptop -- the
 // ordinary debug key is used and everything still builds.
-//
-// An empty variable is an absent one: that is what a workflow hands a run that
-// is not given the secrets, a pull request from Dependabot among them.
-private fun secret(name: String) = providers.environmentVariable(name).filter { it.isNotEmpty() }
-
-private val keystoreBase64 = secret("STRATUS_KEYSTORE_BASE64")
-private val keystorePassword = secret("STRATUS_KEYSTORE_PASSWORD")
+private val keystoreBase64 = providers.environmentVariable("STRATUS_KEYSTORE_BASE64")
+private val keystorePassword = providers.environmentVariable("STRATUS_KEYSTORE_PASSWORD")
 
 // The Play upload key, a second one on purpose: the sideloading key is in every
 // CI run, and this one only in the release workflow (stratus-app#91). Play
 // re-signs what it is given with a key of its own, so losing this one is a
 // reset requested from Google rather than the end of the listing.
-private val uploadKeystoreBase64 = secret("STRATUS_UPLOAD_KEYSTORE_BASE64")
-private val uploadKeystorePassword = secret("STRATUS_UPLOAD_KEYSTORE_PASSWORD")
+private val uploadKeystoreBase64 = providers.environmentVariable("STRATUS_UPLOAD_KEYSTORE_BASE64")
+private val uploadKeystorePassword = providers.environmentVariable("STRATUS_UPLOAD_KEYSTORE_PASSWORD")
 
 // From a file and not from the environment: F-Droid builds a tag with no
 // workflow around it, and has to arrive at the version Play was sent.

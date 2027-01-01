@@ -28,14 +28,17 @@ import dev.stratus.core.AppContainer
 import dev.stratus.core.calendars.CalendarSetup
 import dev.stratus.core.session.Ask
 import dev.stratus.core.cast.CastController
+import dev.stratus.core.cast.clockOf
 import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.SearchController
 import dev.stratus.core.files.bannerPeople
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.media.Thumbnail
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.stratus.core.signin.SignInState
@@ -272,7 +275,7 @@ private fun SignedIn(
         search = container.search(scope)?.also { it.start() }
         cast = container.cast(scope)
         music = container.music(scope)
-        videos = container.videos()
+        videos = container.videos(scope)
         calendars = container.calendarSetup()
     }
 
@@ -306,6 +309,8 @@ private fun SignedIn(
             }
         }
     }
+
+    videos?.let { ResumeDialog(it) }
 
     DisposableEffect(screen, browser) {
         back.onBack = when (screen) {
@@ -495,6 +500,21 @@ private fun SignedIn(
                 )
             }
         }
+    }
+}
+
+/** A film left half way: from there, or from the start (stratus-app#334). */
+@Composable
+private fun ResumeDialog(videos: VideoController) {
+    val asking by videos.asking.collectAsState()
+    asking?.let { film ->
+        AlertDialog(
+            onDismissRequest = videos::dismiss,
+            title = { Text(film.title) },
+            text = { Text("You left it at ${clockOf(film.positionMs / 1000)}.") },
+            confirmButton = { TextButton(onClick = { videos.resume() }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { videos.resume(fromTheStart = true) }) { Text("From the start") } },
+        )
     }
 }
 

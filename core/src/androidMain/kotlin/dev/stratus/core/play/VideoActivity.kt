@@ -9,6 +9,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -39,6 +40,8 @@ class VideoActivity : Activity() {
         val url = intent.getStringExtra(URL) ?: return finish()
         val fallback = intent.getStringExtra(FALLBACK)
         val title = intent.getStringExtra(TITLE).orEmpty()
+        // Not after the system made this activity again: where it had got to is gone with the old one.
+        val start = if (savedInstanceState == null) intent.getLongExtra(START, 0) else 0
 
         WindowCompat.getInsetsController(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -70,14 +73,20 @@ class VideoActivity : Activity() {
                 exo.play()
             }
         })
-        exo.setMediaItem(itemOf(url, title))
+        exo.setMediaItem(itemOf(url, title), start)
         exo.prepare()
         exo.play()
     }
 
     override fun onStop() {
         super.onStop()
-        player?.pause()
+        player?.let { exo ->
+            exo.pause()
+            // Here and not in onDestroy, which a process killed in the background never reaches.
+            if (exo.playbackState != Player.STATE_IDLE) {
+                FilmLeft.report?.invoke(exo.currentPosition, exo.duration.takeIf { it != C.TIME_UNSET })
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -103,6 +112,7 @@ class VideoActivity : Activity() {
         internal const val URL = "url"
         internal const val FALLBACK = "fallback"
         internal const val TITLE = "title"
+        internal const val START = "start"
 
         /** What the player is named by to a screen reader. */
         const val DESCRIPTION = "Video player"
@@ -113,14 +123,25 @@ class VideoActivity : Activity() {
 class AndroidVideoScreen(context: Context) : VideoScreen {
     private val context = context.applicationContext
 
-    override fun show(source: VideoSource, trust: TrustPolicy) {
+    override fun show(source: VideoSource, trust: TrustPolicy, left: (positionMs: Long, durationMs: Long?) -> Unit) {
         PlaybackTrust.policy = trust
+        FilmLeft.report = left
         context.startActivity(
             Intent(context, VideoActivity::class.java)
                 .putExtra(VideoActivity.URL, source.url)
                 .putExtra(VideoActivity.FALLBACK, source.fallback)
                 .putExtra(VideoActivity.TITLE, source.title)
+                .putExtra(VideoActivity.START, source.startMs)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
+}
+
+/**
+ * Who to tell where the film on screen was left (stratus-app#334): a
+ * function cannot travel in an intent, and there is one film at a time.
+ * Gone with the process, and then the film simply starts over next time.
+ */
+internal object FilmLeft {
+    @Volatile var report: ((positionMs: Long, durationMs: Long?) -> Unit)? = null
 }

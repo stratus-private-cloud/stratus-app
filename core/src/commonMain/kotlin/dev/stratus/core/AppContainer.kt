@@ -269,10 +269,10 @@ class AppContainer(
     }
 
     /** Playing films in the app, or null where this platform cannot or nobody is signed in. */
-    suspend fun videos(): VideoController? {
+    suspend fun videos(scope: CoroutineScope): VideoController? {
         val screen = videoScreen ?: return null
         val session = session() ?: return null
-        return VideoController(screen, session.links(), session.trust)
+        return VideoController(screen, session.links(), session.trust, positions = { database.filmPositions() }, scope = scope)
     }
 
     /**

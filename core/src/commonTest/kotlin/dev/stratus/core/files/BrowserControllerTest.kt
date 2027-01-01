@@ -389,6 +389,33 @@ class BrowserControllerTest {
     }
 
     @Test
+    fun aTimelineJumpsToAYearWithoutWalkingTheOnesAfterIt() = runTest {
+        val browser = timeline(this)
+        browser.start()
+        assertEquals(listOf(2026, 2025), browser.settled().years)
+        seen.clear()
+
+        browser.jumpTo(2025)
+        val state = browser.settled()
+        assertEquals(2025, state.from)
+        assertEquals(listOf("/photos/2025/03"), state.months.map { it.path })
+        assertTrue(!state.more)
+        assertTrue(seen.none { it.url.encodedPath.startsWith("/photos/2026") })
+
+        // Pulling to refresh stays where somebody jumped to.
+        browser.refresh()
+        assertEquals(listOf("/photos/2025/03"), browser.settled().months.map { it.path })
+
+        // The newest year is the way back to the top, and a year with nothing is not a place.
+        browser.jumpTo(1999)
+        browser.jumpTo(2026)
+        val back = browser.settled()
+        assertNull(back.from)
+        assertEquals(listOf("/photos/2026/11"), back.months.map { it.path })
+        assertTrue(back.more)
+    }
+
+    @Test
     fun aTimelineScrollsIntoOlderMonthsAndPastEmptyOnes() = runTest {
         val browser = timeline(this)
         browser.start()

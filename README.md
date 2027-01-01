@@ -340,7 +340,8 @@ picture beside its name, the server's own thumbnail. Music draws an artist's
 albums as a grid of covers, and **Photos and Videos are each one scroll of thumbnails, newest first
 under a heading per month**, as the web's gallery is, rather than folders of
 years and months to walk; older months load as you reach them, one listing
-each. Within a month they are in the web's order, newest first by when the
+each, and a row of years above the scroll starts it at any of them, so 2015
+is a tap and not every month since. Within a month they are in the web's order, newest first by when the
 camera says they were taken, or by when the file arrived without that. A video's
 tile says how long it is, where the server is a Stratus that has read it. **Where the server has
 grouped the faces in them into people, Photos begins with a few of their faces

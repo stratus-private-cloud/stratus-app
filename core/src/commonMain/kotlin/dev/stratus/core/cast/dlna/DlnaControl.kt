@@ -1,5 +1,6 @@
 package dev.stratus.core.cast.dlna
 
+import dev.stratus.core.i18n.t
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -96,7 +97,7 @@ class DlnaControl(private val http: HttpClient) {
             }
             if (state == "PLAYING" || state == "TRANSITIONING") return
         }
-        throw refused ?: SoapFault(null, "Play was refused")
+        throw refused ?: SoapFault(null, t("Play was refused"))
     }
 
     suspend fun play(renderer: Renderer) {

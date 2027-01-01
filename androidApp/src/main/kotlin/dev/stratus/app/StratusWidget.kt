@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters
 import dev.stratus.core.appContainer
 import dev.stratus.core.backup.BackupWorker
 import dev.stratus.core.backup.backupTile
+import dev.stratus.core.i18n.t
 import dev.stratus.core.media.Thumbnail
 import java.io.File
 import java.time.LocalDate
@@ -74,7 +75,7 @@ class StratusWidget : AppWidgetProvider() {
             val memory = TodaysMemory(context).kept()
 
             val views = RemoteViews(context.packageName, R.layout.widget_backup)
-            views.setTextViewText(R.id.widget_status, "Backup · $status")
+            views.setTextViewText(R.id.widget_status, t("Backup · {0}", status))
             val picture = memory?.let { BitmapFactory.decodeFile(it.second.path) }
             if (memory != null && picture != null) {
                 views.setImageViewBitmap(R.id.widget_photo, picture)

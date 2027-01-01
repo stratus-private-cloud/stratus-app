@@ -1,0 +1,4 @@
+/* Here so the extension counts as speaking English: with es.lproj alone, Spanish is all it has to offer anybody. */
+"Stratus uploads files, not text or links." = "Stratus uploads files, not text or links.";
+"Stratus will upload it to shared/ the next time it opens." = "Stratus will upload it to shared/ the next time it opens.";
+"Stratus will upload %d files to shared/ the next time it opens." = "Stratus will upload %d files to shared/ the next time it opens.";

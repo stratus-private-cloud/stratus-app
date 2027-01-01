@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player as Media3Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import dev.stratus.core.i18n.t
 import dev.stratus.core.net.TrustPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,10 +96,10 @@ class AndroidPlayer(context: Context) : Player {
 
     private fun explain(error: PlaybackException): String = when (error.errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Could not reach the server"
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server would not hand this over"
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> t("Could not reach the server")
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> t("The server would not hand this over")
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> "This phone cannot play this file"
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> t("This phone cannot play this file")
         else -> error.errorCodeName
     }
 

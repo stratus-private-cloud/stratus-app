@@ -2,4 +2,7 @@
 <resources>
     <!-- The widget picker's line, which only a resource can be. -->
     <string name="widget_description">Your backup, and a photograph from this day in an earlier year</string>
+    <!-- What the system lists the screen saver and the tile under, before the app has run. -->
+    <string name="dream_label">Stratus photographs</string>
+    <string name="tile_label">Stratus backup</string>
 </resources>

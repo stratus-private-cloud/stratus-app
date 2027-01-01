@@ -4,6 +4,7 @@ import dev.stratus.core.dav.DavClient
 import dev.stratus.core.dav.DavError
 import dev.stratus.core.dav.DavPath
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.i18n.t
 import dev.stratus.core.media.Thumbnail
 import dev.stratus.core.share.ShareLinks
 import io.ktor.utils.io.toByteArray
@@ -46,8 +47,8 @@ class MusicLibrary(
     suspend fun children(id: String): List<LibraryItem> = when {
         !plays -> emptyList()
         id == ROOT -> listOf(
-            LibraryItem(MUSIC, "Artists", browsable = true, playable = false),
-            LibraryItem(PLAYLISTS, "Playlists", browsable = true, playable = false),
+            LibraryItem(MUSIC, t("Artists"), browsable = true, playable = false),
+            LibraryItem(PLAYLISTS, t("Playlists"), browsable = true, playable = false),
         )
         isPlaylist(id) -> playlist(id).filter { it.track() != null }.mapIndexed { i, entry -> entry.item(inPlaylist(id, i)) }
         else -> folder(id)

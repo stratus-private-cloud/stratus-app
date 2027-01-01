@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import dev.stratus.core.cast.relay.Relay
 import dev.stratus.core.cast.relay.SocketRelay
+import dev.stratus.core.i18n.t
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import java.net.Inet4Address
@@ -26,10 +27,10 @@ class CastRelayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Casting", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, t("Casting"), NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Playing on a screen")
-            .setContentText("The screen is reading it through this phone.")
+            .setContentTitle(t("Playing on a screen"))
+            .setContentText(t("The screen is reading it through this phone."))
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
             .build()

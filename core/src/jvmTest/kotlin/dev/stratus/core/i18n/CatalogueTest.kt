@@ -54,6 +54,23 @@ class CatalogueTest {
     }
 
     @Test
+    fun nothingAScreenDrawsIsSaidInEnglishAlone() {
+        // Names and not sentences, which are the same in every language.
+        val names = setOf("Stratus", "OK", "stratus.example.com")
+        val drawn = Regex(
+            """\b(?:Text|Page|Section|Footnote|Explain)\(\s*"((?:[^"\\]|\\.)*)"|contentDescription = "((?:[^"\\]|\\.)*)"""",
+        )
+        val filled = Regex("""\$\{[^}]*\}|\$\w+""")
+        val bare = File(root, "ui/src/commonMain").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            drawn.findAll(file.readText())
+                .map { it.groupValues[1] + it.groupValues[2] }
+                .filter { it !in names && Regex("[A-Za-z]{2}").containsMatchIn(it.replace(filled, "")) }
+                .map { "${file.name}: $it" }
+        }.toList()
+        assertEquals(emptyList(), bare, "drawn without going through t")
+    }
+
+    @Test
     fun theReaderReadsWhatTheCodeWrites() {
         val read = sentences(
             """

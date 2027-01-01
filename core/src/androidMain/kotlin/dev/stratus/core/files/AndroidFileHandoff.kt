@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.service.chooser.ChooserAction
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
+import dev.stratus.core.i18n.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.Sink
@@ -83,7 +84,7 @@ class AndroidFileHandoff(private val context: Context) : FileHandoff {
             context, 0, copy, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val icon = Icon.createWithResource(context, android.R.drawable.ic_menu_share)
-        return ChooserAction.Builder(icon, "Copy link · 1 week", pending).build()
+        return ChooserAction.Builder(icon, t("Copy link · 1 week"), pending).build()
     }
 
     /**

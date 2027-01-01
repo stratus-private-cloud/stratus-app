@@ -70,9 +70,19 @@ class ShareViewController: UIViewController {
     }
 
     private func say(_ kept: Int) {
-        let message = kept == 0
-            ? "Stratus uploads files, not text or links."
-            : "Stratus will upload \(kept == 1 ? "it" : "\(kept) files") to shared/ the next time it opens."
+        // The sentences are in es.lproj: Kotlin's catalogue is the app's, and this is another process.
+        let message: String
+        switch kept {
+        case 0:
+            message = NSLocalizedString("Stratus uploads files, not text or links.", comment: "")
+        case 1:
+            message = NSLocalizedString("Stratus will upload it to shared/ the next time it opens.", comment: "")
+        default:
+            message = String(
+                format: NSLocalizedString("Stratus will upload %d files to shared/ the next time it opens.", comment: ""),
+                kept
+            )
+        }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
             self?.extensionContext?.completeRequest(returningItems: nil)

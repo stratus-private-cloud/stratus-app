@@ -319,6 +319,30 @@ class BrowserControllerTest {
     }
 
     @Test
+    fun goingBackDrawsWhatWasThereAtOnceAndAsksAgainBehindIt() = runTest {
+        // stratus-app#319: the folder just left stayed on screen under the
+        // parent's name until the whole listing had come back.
+        val browser = controller(this, floor = "/files/") { request ->
+            HttpStatusCode.MultiStatus to if (request.url.encodedPath.startsWith("/files/photos")) {
+                listing("/files/photos/b.jpg" to false)
+            } else {
+                listing("/files/photos" to true, "/files/a.txt" to false)
+            }
+        }
+        browser.start()
+        val home = browser.settled().entries
+        browser.enter(home.first())
+        browser.settled()
+        val asked = seen.size
+
+        assertTrue(browser.goUp())
+        assertEquals(home, browser.state.value.entries)
+        assertTrue(browser.state.value.busy)
+        assertEquals(home, browser.settled().entries)
+        assertEquals(asked + 1, seen.size)
+    }
+
+    @Test
     fun walksIntoAFolderAndBackOutOfIt() = runTest {
         val browser = controller(this, answer = listingOf("/files/photos" to true))
         browser.start()

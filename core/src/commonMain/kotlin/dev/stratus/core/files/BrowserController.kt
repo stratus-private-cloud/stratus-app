@@ -75,6 +75,14 @@ class BrowserController(
     private val mutable = MutableStateFlow(BrowserState())
     val state: StateFlow<BrowserState> = mutable.asStateFlow()
 
+    /**
+     * The folders listed last, newest last: going back to one draws what was
+     * there at once and asks again behind it, where it used to wait on the
+     * whole `PROPFIND` with the folder just left still on screen
+     * (stratus-app#319). Not for a timeline, which keeps its own months.
+     */
+    private val listed = LinkedHashMap<String, List<DavResource>>()
+
     private var running: Job? = null
     private var watching: Job? = null
     private var watched: String? = null
@@ -128,6 +136,7 @@ class BrowserController(
         if (path != mutable.value.path) scope.launch { originals.clear() }
         mutable.value = mutable.value.copy(
             path = path, busy = true, failure = null, pending = null, viewing = null, selected = emptySet(),
+            entries = listed[path.trimEnd('/')]?.takeUnless { timeline } ?: mutable.value.entries,
             // Kept across the refresh after a restore, and dropped on the way anywhere else.
             restored = mutable.value.restored.takeIf { path == mutable.value.path },
         )
@@ -284,12 +293,19 @@ class BrowserController(
 
     private suspend fun load(path: String) {
         try {
-            mutable.value = mutable.value.copy(entries = dav.list(path).sortedForPeople(), busy = false)
+            val entries = dav.list(path).sortedForPeople()
+            // Keyed without the slash a folder's address may or may not end in.
+            listed.remove(path.trimEnd('/'))
+            listed[path.trimEnd('/')] = entries
+            while (listed.size > MOST_LISTED) listed.remove(listed.keys.first())
+            mutable.value = mutable.value.copy(entries = entries, busy = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: DavError) {
+            listed.remove(path.trimEnd('/'))
             mutable.value = mutable.value.copy(busy = false, entries = emptyList(), failure = BrowserFailure.Listing(e))
         } catch (e: Exception) {
+            listed.remove(path.trimEnd('/'))
             // Cleared like any failed listing: the path has already moved,
             // and the previous folder's rows under this one's name would be
             // a listing of somewhere else.
@@ -577,6 +593,9 @@ class BrowserController(
 
     private companion object {
         const val CHUNK_BYTES = 64L * 1024
+
+        /** A walk down a tree and back up it, and not every folder of an afternoon. */
+        const val MOST_LISTED = 16
     }
 }
 

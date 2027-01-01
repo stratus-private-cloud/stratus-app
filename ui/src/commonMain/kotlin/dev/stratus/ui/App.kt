@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.stratus.core.files.Sections
+import dev.stratus.core.media.tile
 import dev.stratus.core.AppContainer
 import dev.stratus.core.calendars.CalendarSetup
 import dev.stratus.core.session.Ask
@@ -72,21 +74,10 @@ private sealed interface Screen {
  * one browser at the root and no bar.
  */
 private enum class Part(val glyph: String, val label: String, val floor: String, val timeline: Boolean = false) {
-    Files(Glyph.FILES, "Files", "/files/"),
-    Photos(Glyph.PHOTOS, "Photos", "/photos/", timeline = true),
-    Music(Glyph.MUSIC, "Music", "/music/"),
-    Videos(Glyph.VIDEOS, "Videos", "/videos/", timeline = true),
-}
-
-private const val TRASH = "/trash/"
-
-/** The people the faces in the photographs are grouped into, a folder each (stratus-backend#519). */
-private const val PEOPLE = "/people/"
-
-/** How deep [path] is under [floor], or -1 when it is not under it. */
-private fun depth(path: String, floor: String): Int {
-    if (!path.startsWith(floor.trimEnd('/'))) return -1
-    return path.removePrefix(floor.trimEnd('/')).trim('/').split('/').count { it.isNotEmpty() }
+    Files(Glyph.FILES, "Files", Sections.FILES),
+    Photos(Glyph.PHOTOS, "Photos", Sections.PHOTOS, timeline = true),
+    Music(Glyph.MUSIC, "Music", Sections.MUSIC),
+    Videos(Glyph.VIDEOS, "Videos", Sections.VIDEOS, timeline = true),
 }
 
 @Composable
@@ -268,8 +259,8 @@ private fun SignedIn(
         } else {
             container.browser(scope)?.let { mapOf(Part.Files to it) }.orEmpty()
         }
-        trash = if (parts.size > 1) container.browser(scope, TRASH, trash = true) else null
-        people = if (parts.size > 1) container.browser(scope, PEOPLE) else null
+        trash = if (parts.size > 1) container.browser(scope, Sections.TRASH, trash = true) else null
+        people = if (parts.size > 1) container.browser(scope, Sections.PEOPLE) else null
         faces = emptyList()
         peopleListed = false
         show(takeOpened() ?: Part.Files)
@@ -287,7 +278,7 @@ private fun SignedIn(
 
     MainEffect(people) {
         people?.state?.collect { s ->
-            if (s.path.trimEnd('/') == PEOPLE.trimEnd('/') && !s.busy && s.failure == null) faces = bannerPeople(s.entries)
+            if (s.path.trimEnd('/') == Sections.PEOPLE.trimEnd('/') && !s.busy && s.failure == null) faces = bannerPeople(s.entries)
         }
     }
 
@@ -403,7 +394,7 @@ private fun SignedIn(
                 onClose = { leave() },
                 cover = { entry -> pictureOf(container, entry) },
                 // Everybody, and each one's photographs, are grids as the web's are.
-                tiles = { path -> depth(path, PEOPLE) in 0..1 },
+                tiles = { path -> Sections.depth(path, Sections.PEOPLE) in 0..1 },
                 videos = videos,
             )
         }
@@ -483,14 +474,14 @@ private fun SignedIn(
                     cover = { entry -> pictureOf(container, entry) },
                     // Albums under an artist, the other place the web draws a
                     // grid; Photos and Videos are timelines, which always are.
-                    tiles = { path -> depth(path, Part.Music.floor) == 1 },
+                    tiles = { path -> Sections.depth(path, Part.Music.floor) == 1 },
                     header = if (part == Part.Photos && faces.isNotEmpty()) {
                         {
                             PeopleStrip(
                                 faces,
                                 picture = { entry -> pictureOf(container, entry) },
                                 onPerson = { person -> people?.let { it.enter(person); go(Screen.People) } },
-                                onAll = { people?.let { it.enter(DavResource(PEOPLE, isDirectory = true)); go(Screen.People) } },
+                                onAll = { people?.let { it.enter(DavResource(Sections.PEOPLE, isDirectory = true)); go(Screen.People) } },
                             )
                         }
                     } else {
@@ -520,15 +511,7 @@ private fun Parts(current: Part, onSelect: (Part) -> Unit) {
 
 /** An album's cover, or a photograph's or a recording's thumbnail; nothing for anything else. */
 private suspend fun pictureOf(container: AppContainer, entry: DavResource): ImageBitmap? {
-    val answer = when {
-        entry.isDirectory && depth(entry.path, Part.Music.floor) == 2 -> container.thumbnails.cover(entry.path, TILE_PIXELS)
-        // A person's face hangs off their folder the way an album's cover does (stratus-backend#541).
-        entry.isDirectory && depth(entry.path, PEOPLE) == 1 -> container.thumbnails.cover(entry.path, TILE_PIXELS)
-        !entry.isDirectory && depth(entry.path, PEOPLE) == 2 -> container.thumbnails.of(entry, TILE_PIXELS)
-        !entry.isDirectory && depth(entry.path, Part.Photos.floor) == 3 -> container.thumbnails.of(entry, TILE_PIXELS)
-        !entry.isDirectory && depth(entry.path, Part.Videos.floor) == 3 -> container.thumbnails.of(entry, TILE_PIXELS)
-        else -> return null
-    }
+    val answer = container.thumbnails.tile(entry, TILE_PIXELS)
     // Decoded off the main thread, which is where a tile asks from: a grid
     // binds dozens at once (stratus-app#236).
     return (answer as? Thumbnail.Picture)?.let { withContext(Dispatchers.Default) { decodePicture(it.bytes) } }

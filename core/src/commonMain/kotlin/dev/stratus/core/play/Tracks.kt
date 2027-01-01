@@ -1,6 +1,7 @@
 package dev.stratus.core.play
 
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.files.TRACK_EXTENSIONS
 import dev.stratus.core.share.ShareLife
 import dev.stratus.core.share.ShareLinks
 
@@ -38,4 +39,5 @@ internal fun trackOf(links: ShareLinks, entry: DavResource, artwork: ByteArray?,
     )
 }
 
-private val AUDIO = setOf("mp3", "m4a", "flac", "ogg", "opus", "wav", "aac", "alac", "aiff")
+// Windows Media is a track to look at and nothing either player reads.
+private val AUDIO = TRACK_EXTENSIONS - "wma"

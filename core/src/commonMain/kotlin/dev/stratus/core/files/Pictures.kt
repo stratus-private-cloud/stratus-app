@@ -57,7 +57,7 @@ const val LARGEST_ORIGINAL = 64L * 1024 * 1024
 private val PICTURE_TYPES = setOf(
     "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif", "image/bmp",
 )
-private val PICTURE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp")
+private val PICTURE_EXTENSIONS = PHOTO_EXTENSIONS - setOf("tif", "tiff", "dng")
 
 /**
  * The last originals the viewer downloaded, kept so that swiping back is not a

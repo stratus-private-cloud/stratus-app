@@ -1,5 +1,6 @@
 import FileProvider
 import StratusCore
+import UniformTypeIdentifiers
 
 // The library as a location in Files, and in every document picker
 // (stratus-app#105). The Android twin is StratusDocumentsProvider.
@@ -22,9 +23,12 @@ import StratusCore
 /// API makes of `NSFileProviderItemIdentifier`.
 final class Item: NSObject, NSFileProviderItem {
     private let row: DocumentRow
+    private let unsent: String?
 
-    init(_ row: DocumentRow) {
+    /// `unsent` is why the last edit did not reach the server, if it did not.
+    init(_ row: DocumentRow, unsent: String? = nil) {
         self.row = row
+        self.unsent = unsent
     }
 
     var itemIdentifier: NSFileProviderItemIdentifier {
@@ -38,7 +42,18 @@ final class Item: NSObject, NSFileProviderItem {
 
     var filename: String { row.name }
 
-    var typeIdentifier: String { row.isDirectory ? "public.folder" : "public.data" }
+    /// From the name, which is all a WebDAV listing is sure to carry: with
+    /// `public.data` for everything, Files had nothing to preview with
+    /// (stratus-app#313).
+    var typeIdentifier: String {
+        if row.isDirectory { return "public.folder" }
+        let ending = URL(fileURLWithPath: row.name).pathExtension
+        return UTType(filenameExtension: ending)?.identifier ?? "public.data"
+    }
+
+    var isUploaded: Bool { unsent == nil }
+
+    var uploadingError: Error? { unsent.map(Failure.of) }
 
     var documentSize: NSNumber? { row.size.map { NSNumber(value: $0.int64Value) } }
 
@@ -77,7 +92,8 @@ final class Enumerator: NSObject, NSFileProviderEnumerator {
                 observer.finishEnumeratingWithError(Failure.of(failure))
                 return
             }
-            observer.didEnumerate((rows ?? []).map(Item.init))
+            let documents = self.documents
+            observer.didEnumerate((rows ?? []).map { Item($0, unsent: documents.uploadError(id: $0.ref.id)) })
             observer.finishEnumerating(upTo: nil)
         }
     }
@@ -115,7 +131,7 @@ final class FileProviderExtension: NSFileProviderExtension {
             waiting.signal()
         }
         guard waiting.wait(timeout: .now() + 30) == .success, let row else { throw Failure.noSuchItem }
-        return Item(row)
+        return Item(row, unsent: documents.uploadError(id: row.ref.id))
     }
 
     /// Where a materialised item lives on this disk.
@@ -168,12 +184,21 @@ final class FileProviderExtension: NSFileProviderExtension {
 
     /// A file edited in another app, on its way back to the server. Half of
     /// what this feature is for.
+    ///
+    /// This call takes no answer, so a failure is said the only way there
+    /// is: the folder is enumerated again and the row carries the error.
     override func itemChanged(at url: URL) {
         guard let identifier = persistentIdentifierForItem(at: url) else { return }
-        documents.upload(id: identifier.rawValue, fromPath: url.path, contentType: nil) { _ in }
+        let parent = (try? item(for: identifier))?.parentItemIdentifier
+        documents.upload(id: identifier.rawValue, fromPath: url.path, contentType: nil) { _ in
+            guard let parent else { return }
+            NSFileProviderManager.default.signalEnumerator(for: parent) { _ in }
+        }
     }
 
     override func stopProvidingItem(at url: URL) {
+        // An edit the server never took is the only copy there is of it.
+        if documents.unsent(path: url.path) { return }
         // The copy is the system's cache and not state of ours: dropping it
         // costs one download and keeps nothing stale.
         try? FileManager.default.removeItem(at: url)

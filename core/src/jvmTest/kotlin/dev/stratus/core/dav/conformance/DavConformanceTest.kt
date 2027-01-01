@@ -133,6 +133,24 @@ class DavConformanceTest {
     }
 
     @Test
+    fun copiesAFolderWithWhatIsInItAndNeverOverAnother() = runTest {
+        givenRoot()
+        dav.makeCollection("$root/album")
+        dav.put("$root/album/inside.txt", "x".encodeToByteArray())
+
+        dav.copy("$root/album", "$root/twin")
+        val copied = dav.read("$root/twin/inside.txt") { it.readRemaining().readByteArray() }
+        assertEquals("x", copied.decodeToString())
+        assertEquals(listOf("album", "twin"), dav.list(root).map { it.name }.sorted())
+
+        // What the app numbers a taken name by, for a copy and a move alike.
+        val taken = runCatching { dav.copy("$root/album", "$root/twin") }.exceptionOrNull()
+        assertTrue(taken is DavError.PreconditionFailed, "was $taken")
+        val moved = runCatching { dav.move("$root/album", "$root/twin") }.exceptionOrNull()
+        assertTrue(moved is DavError.PreconditionFailed, "was $moved")
+    }
+
+    @Test
     fun renamesAnEmptyDirectory() = runTest {
         givenRoot()
         dav.makeCollection("$root/empty")

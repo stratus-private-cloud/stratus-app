@@ -654,6 +654,16 @@ Three surfaces, and no more than three:
    AppSearch, and the share sheet never offers one so excluded -- found by
    the emulator, where it was simply never listed.
 
+   **A folder is made, and things are moved or copied to another**
+   (stratus-app#327): `MKCOL`, `MOVE` and `COPY`, the last new to
+   `DavClient` and pinned by the conformance suite. Where to is
+   `Confirmation.Place`, a folder walked to inside the dialog with a listing
+   a step, so the choice is state a test can read; a folder being moved is
+   not listed there, since it cannot go into itself. **Neither replaces**:
+   `Overwrite: F`, and a 412 is answered with the next ` (2)`, as a hand
+   upload and a restore are. Offered where `BrowserController.writes` --
+   the tree, and not a collection the server generates.
+
    **A folder is ordered and narrowed on the phone** (stratus-app#328):
    by name, size or date, folders first whichever it is as the web keeps
    them, and to the names containing some text. `BrowserController` keeps

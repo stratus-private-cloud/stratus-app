@@ -9,6 +9,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import android.app.Activity
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -306,6 +308,32 @@ class BrowserTest : E2E() {
         ui.onNode(hasSetTextAction()).performTextInput("ALP")
         gone("beta.txt")
         see("alpha.txt")
+    }
+
+    // stratus-app#327
+    @Test
+    fun aFolderIsMadeAndAFileMovedOutOfIt() {
+        Stratus.folder("/$unique/")
+        signedIn()
+        tap(unique)
+
+        ui.onNodeWithContentDescription("New folder").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("inside")
+        tap("Create")
+        ui.waitUntil(15_000) { Stratus.exists("/$unique/inside/") }
+        Stratus.file("/$unique/inside/notes.txt")
+        tap("inside")
+        see("notes.txt")
+
+        ui.onNodeWithContentDescription("Actions on notes.txt").performClick()
+        tap("Move to…")
+        tap("The folder above")
+        // Offered once the folder above has been listed.
+        ui.waitUntil(15_000) { ui.onAllNodes(hasText("Move here") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        tap("Move here")
+
+        gone("notes.txt")
+        assertEquals(listOf("inside", "notes.txt"), Stratus.names("/$unique/").sorted())
     }
 
     @Test

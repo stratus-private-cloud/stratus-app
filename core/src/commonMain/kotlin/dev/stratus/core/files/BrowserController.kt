@@ -30,10 +30,11 @@ import kotlinx.io.Sink
 import kotlinx.io.readByteArray
 
 /**
- * Walking the tree, and the four things that can be done to what is in it.
+ * Walking the tree, and the things that can be done to what is in it.
  *
  * Every verb here is standard WebDAV, so this works against any server: browse
- * is PROPFIND, download is GET, rename is MOVE and delete is DELETE. The limits
+ * is PROPFIND, download is GET, rename and move are MOVE, copy is COPY, a new
+ * folder is MKCOL and delete is DELETE. The limits
  * come with them, and the one that shows is renaming a folder with anything in
  * it -- refused by Stratus today, and said so in those words rather than as a
  * generic failure that reads like a broken app.
@@ -69,6 +70,12 @@ class BrowserController(
     /** The originals the viewer has downloaded, so swiping back is not another download (stratus-app#238). */
     private val originals = KeptOriginals()
 
+    /**
+     * Whether folders are made and things moved here: the tree somebody
+     * keeps, and not a collection the server generates, which refuses both.
+     */
+    val writes: Boolean get() = !trash && !timeline && (floor == "/" || floor == STRATUS_HOME)
+
     /** Whether there is anybody to share through, which the row menu asks. */
     val canShare: Boolean get() = sharing?.offered == true
 
@@ -88,6 +95,7 @@ class BrowserController(
 
     private var running: Job? = null
     private var arranging: Job? = null
+    private var choosing: Job? = null
     private var watching: Job? = null
     private var watched: String? = null
 
@@ -653,6 +661,109 @@ class BrowserController(
         // typed path quietly carrying the file across the tree.
         val destination = target.path.trimEnd('/').substringBeforeLast('/') + "/" + name
         act(target) { dav.move(target.path, destination) }
+    }
+
+    /** Makes a folder called [name] in the one on screen, which is a `MKCOL` (stratus-app#327). */
+    fun confirmNewFolder(name: String) {
+        if (mutable.value.pending !is Confirmation.NewFolder) return
+        val wanted = name.trim()
+        if (wanted.isEmpty() || '/' in wanted) return
+        val path = mutable.value.path.trimEnd('/') + "/" + wanted
+        change { dav.makeCollection(path) }
+    }
+
+    /** Opens the choice of where [targets] go, starting from the folder on screen. */
+    fun askWhereTo(targets: List<DavResource>, copy: Boolean) {
+        if (targets.isEmpty()) return
+        look(Confirmation.Place(targets, copy, mutable.value.path.trimEnd('/') + "/"))
+    }
+
+    fun askWhereToForSelected(copy: Boolean) {
+        val state = mutable.value
+        askWhereTo(state.entries.filter { it.path in state.selected }, copy)
+    }
+
+    /** Walks the choice into [folder], or out to the one above with none given; the floor is as far as it goes. */
+    fun lookInto(folder: DavResource?) {
+        val place = mutable.value.pending as? Confirmation.Place ?: return
+        val to = folder?.path ?: place.into.trimEnd('/').substringBeforeLast('/')
+        if (folder == null && place.into.trimEnd('/') == floor.trimEnd('/')) return
+        look(place.copy(into = to.trimEnd('/') + "/"))
+    }
+
+    private fun look(place: Confirmation.Place) {
+        val asked = place.copy(folders = emptyList(), looking = true, failed = false)
+        mutable.value = mutable.value.copy(pending = asked, failure = null)
+        choosing?.cancel()
+        choosing = scope.launch {
+            val moving = if (asked.copy) emptySet() else asked.targets.map { it.path.trimEnd('/') }.toSet()
+            val answer = try {
+                // A folder cannot be moved into itself, so it is not somewhere to walk.
+                val folders = dav.list(asked.into).filter { it.isDirectory && it.path.trimEnd('/') !in moving }
+                asked.copy(folders = folders.sortedForPeople(), looking = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                asked.copy(looking = false, failed = true)
+            }
+            if (mutable.value.pending == asked) mutable.value = mutable.value.copy(pending = answer)
+        }
+    }
+
+    /**
+     * Moves or copies what was asked about into the folder chosen, a `MOVE`
+     * or a `COPY` each. Neither ever replaces: a name taken there lands
+     * beside it as ` (2)`, as a hand upload and a restore do. One the server
+     * refuses does not stop the rest; one it never answers does.
+     */
+    fun confirmPlace() {
+        val place = mutable.value.pending as? Confirmation.Place ?: return
+        if (!place.possible) return
+        choosing?.cancel()
+        change {
+            var refused: DavError? = null
+            for (target in place.targets) {
+                if (!place.copy && target.path.trimEnd('/').substringBeforeLast('/') == place.into.trimEnd('/')) continue
+                try {
+                    placeOne(target, place)
+                } catch (e: DavError) {
+                    refused = refused ?: e
+                }
+            }
+            refused?.let { throw it }
+        }
+    }
+
+    private suspend fun placeOne(target: DavResource, place: Confirmation.Place) {
+        for (n in 1..MOST_COPIES) {
+            val to = place.into + copyName(target.name, n)
+            try {
+                if (place.copy) dav.copy(target.path, to) else dav.move(target.path, to)
+                return
+            } catch (_: DavError.PreconditionFailed) {
+            }
+        }
+        throw DavError.PreconditionFailed(place.into + target.name)
+    }
+
+    /** Something done to the folder on screen, which is then listed again whatever came of it. */
+    private fun change(work: suspend () -> Unit) {
+        running?.cancel()
+        mutable.value = mutable.value.copy(busy = true, pending = null, failure = null, restored = null, selected = emptySet())
+        running = scope.launch {
+            val failure = try {
+                work()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DavError) {
+                BrowserFailure.Operation(e)
+            } catch (e: Exception) {
+                unreachable(e)
+            }
+            reload()
+            if (failure != null) mutable.value = mutable.value.copy(failure = failure)
+        }
     }
 
     private fun act(target: DavResource, viewing: Viewing? = null, work: suspend () -> Unit) {

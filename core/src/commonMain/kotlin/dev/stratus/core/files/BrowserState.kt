@@ -53,6 +53,29 @@ sealed interface Confirmation {
     data class DeleteSeveral(val targets: List<DavResource>) : Confirmation
     data class Rename(val target: DavResource) : Confirmation
 
+    /** A name to give a folder made in the one on screen (stratus-app#327). */
+    data object NewFolder : Confirmation
+
+    /**
+     * Where [targets] are to go: a folder somebody walks to in the dialog,
+     * [into], with the folders it holds to walk on from. A choice like
+     * [Share], in the same slot for the same reason.
+     */
+    data class Place(
+        val targets: List<DavResource>,
+        /** Copied there, or moved. */
+        val copy: Boolean,
+        val into: String,
+        val folders: List<DavResource> = emptyList(),
+        val looking: Boolean = true,
+        /** Whether [into] could not be listed, which leaves only the way back out of it. */
+        val failed: Boolean = false,
+    ) : Confirmation {
+        /** Moving something into the folder it is already in is nothing to do. */
+        val possible: Boolean get() = !looking && !failed &&
+            (copy || targets.any { it.path.trimEnd('/').substringBeforeLast('/') != into.trimEnd('/') })
+    }
+
     /**
      * Not a confirmation so much as a choice of how long, but it belongs here:
      * it is the same one-thing-at-a-time slot, and what it gives away cannot be

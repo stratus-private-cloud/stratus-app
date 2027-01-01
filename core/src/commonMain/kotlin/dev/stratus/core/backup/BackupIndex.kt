@@ -56,19 +56,4 @@ class BackupIndex(
         cache.add(found)
         return found.size
     }
-
-    /**
-     * The assets this backup has not settled, both halves of a Live Photo
-     * counting.
-     *
-     * Half a Live Photo is worse than neither, so one that is missing its movie
-     * is missing, whatever happened to the still.
-     */
-    suspend fun missing(assets: List<Asset>): List<Asset> {
-        val known = cache.paths()
-        return assets.filter { asset ->
-            layout.pathFor(asset) !in known ||
-                layout.motionPathFor(asset)?.let { it !in known } == true
-        }
-    }
 }

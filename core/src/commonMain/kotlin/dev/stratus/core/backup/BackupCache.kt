@@ -33,13 +33,6 @@ class BackupCache(
     private val io: CoroutineDispatcher = Dispatchers.Default,
 ) {
 
-    suspend fun has(path: String): Boolean = withContext(io) {
-        connection.prepare("SELECT 1 FROM settled WHERE path = ?").use { statement ->
-            statement.bindText(1, path)
-            statement.step()
-        }
-    }
-
     /** One path, settled because an upload of it finished. */
     suspend fun record(path: String) = withContext(io) { recordIn(path) }
 

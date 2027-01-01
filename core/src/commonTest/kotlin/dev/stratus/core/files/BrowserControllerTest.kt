@@ -142,6 +142,71 @@ class BrowserControllerTest {
         assertEquals(listOf("photos", "Apple.txt", "zebra.txt"), browser.state.value.entries.map { it.name })
     }
 
+    private fun sized(vararg files: Triple<String, Long, String>) = buildString {
+        append("""<multistatus xmlns="DAV:">""")
+        append("<response><href>/files/zoo</href><propstat><prop><resourcetype><collection/></resourcetype></prop>")
+        append("<status>HTTP/1.1 200 OK</status></propstat></response>")
+        append("<response><href>/files/ark</href><propstat><prop><resourcetype><collection/></resourcetype></prop>")
+        append("<status>HTTP/1.1 200 OK</status></propstat></response>")
+        for ((name, size, modified) in files) {
+            append("<response><href>/files/$name</href><propstat><prop><resourcetype/>")
+            append("<getcontentlength>$size</getcontentlength><getlastmodified>$modified</getlastmodified>")
+            append("</prop><status>HTTP/1.1 200 OK</status></propstat></response>")
+        }
+        append("</multistatus>")
+    }
+
+    private val threeFiles = sized(
+        Triple("b.txt", 300L, "Mon, 02 Nov 2026 10:00:00 GMT"),
+        Triple("a.txt", 100L, "Tue, 03 Nov 2026 10:00:00 GMT"),
+        Triple("c.txt", 200L, "Sun, 01 Nov 2026 10:00:00 GMT"),
+    )
+
+    private suspend fun BrowserController.names(wanted: (BrowserState) -> Boolean = { true }) =
+        state.first { !it.busy && wanted(it) }.entries.map { it.name }
+
+    @Test
+    fun aFolderIsOrderedBySizeOrDateOrNameWithItsFoldersFirst() = runTest {
+        val browser = controller(this) { HttpStatusCode.MultiStatus to threeFiles }
+        browser.start()
+        assertEquals(listOf("ark", "zoo", "a.txt", "b.txt", "c.txt"), browser.names())
+
+        // The largest and the newest first, which is what sorting by either is for.
+        browser.sortBy(SortBy.Size)
+        assertEquals(listOf("ark", "zoo", "b.txt", "c.txt", "a.txt"), browser.names { it.entries[2].name == "b.txt" })
+        browser.sortBy(SortBy.Size)
+        assertEquals(listOf("ark", "zoo", "a.txt", "c.txt", "b.txt"), browser.names { it.entries[2].name == "a.txt" && it.order.by == SortBy.Size })
+        browser.sortBy(SortBy.Date)
+        assertEquals(listOf("ark", "zoo", "a.txt", "b.txt", "c.txt"), browser.names { it.order.by == SortBy.Date && it.entries[3].name == "b.txt" })
+        browser.sortBy(SortBy.Name)
+        browser.sortBy(SortBy.Name)
+        assertEquals(listOf("zoo", "ark", "c.txt", "b.txt", "a.txt"), browser.names { it.entries[0].name == "zoo" })
+        assertEquals(1, seen.count { it.method.value == "PROPFIND" })
+    }
+
+    @Test
+    fun theOrderStaysAsSomebodyWalksAndAFilterDoesNot() = runTest {
+        val browser = controller(this) { HttpStatusCode.MultiStatus to threeFiles }
+        browser.start()
+        browser.settled()
+
+        browser.sortBy(SortBy.Size)
+        browser.filter("B")
+        assertEquals(listOf("b.txt"), browser.names { it.entries.size == 1 })
+
+        browser.enter(DavResource("/files/other", isDirectory = true))
+        val inside = browser.state.first { !it.busy && it.path == "/files/other" }
+        assertEquals("", inside.filter)
+        assertEquals(ListingOrder(SortBy.Size, descending = true), inside.order)
+        assertEquals(listOf("ark", "zoo", "b.txt", "c.txt", "a.txt"), inside.entries.map { it.name })
+
+        // Pulling to refresh is the same folder, and keeps what it was narrowed to.
+        browser.filter("c")
+        browser.names { it.entries.size == 1 }
+        browser.refresh()
+        assertEquals(listOf("c.txt"), browser.names())
+    }
+
     @Test
     fun aStratusOpensOnItsFiles() = runTest {
         val browser = controller(this, server = "Stratus/1.2.3", answer = listingOf("/files/photos" to true))

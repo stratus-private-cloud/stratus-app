@@ -55,6 +55,12 @@ object Glyph {
     const val SELECTED = "\uF0BE"
     const val CLOSE = "\uE5CD"
 
+    // How a folder is ordered, and which way.
+    const val SORT = "\uE164"
+    const val FILTER = "\uE152"
+    const val ASCENDING = "\uE5D8"
+    const val DESCENDING = "\uE5DB"
+
     // The sections a Stratus is split into: its tree, its three generated
     // libraries, and the trash, which lives in the menu.
     const val FILES = FOLDER

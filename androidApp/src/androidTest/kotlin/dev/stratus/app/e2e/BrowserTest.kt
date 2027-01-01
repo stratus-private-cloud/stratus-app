@@ -286,6 +286,28 @@ class BrowserTest : E2E() {
         assertEquals(listOf(2_000L), Phone.downloads("$unique-b.bin"))
     }
 
+    // stratus-app#328
+    @Test
+    fun aFolderIsTurnedRoundAndNarrowedByName() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/alpha.txt")
+        Stratus.file("/$unique/beta.txt")
+        signedIn()
+        tap(unique)
+        fun top(name: String) = see(name).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("alpha.txt") < top("beta.txt"))
+
+        ui.onNodeWithContentDescription("Sort and filter").performClick()
+        tap("By name")
+        ui.waitUntil(15_000) { top("beta.txt") < top("alpha.txt") }
+
+        ui.onNodeWithContentDescription("Sort and filter").performClick()
+        tap("Filter by name")
+        ui.onNode(hasSetTextAction()).performTextInput("ALP")
+        gone("beta.txt")
+        see("alpha.txt")
+    }
+
     @Test
     fun downloadingKeepsACopyInDownloads() {
         val bytes = ByteArray(200_000) { (it % 251).toByte() }

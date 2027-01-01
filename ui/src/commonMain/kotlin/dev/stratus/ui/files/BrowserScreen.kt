@@ -36,6 +36,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +72,8 @@ import dev.stratus.core.files.Confirmation
 import dev.stratus.core.files.FileKind
 import dev.stratus.core.files.HandUpload
 import dev.stratus.core.files.HandUploadState
+import dev.stratus.core.files.ListingOrder
+import dev.stratus.core.files.SortBy
 import dev.stratus.core.files.TimelineMonth
 import dev.stratus.core.files.isPicture
 import dev.stratus.core.files.kindOf
@@ -192,7 +195,28 @@ fun BrowserScreen(
                 banner()
                 // A timeline has no folder to say and nowhere to climb to, and
                 // the next month loading shows at the end of the scroll.
-                if (!controller.timeline) Where(state.path, controller.floor, up = { controller.goUp() })
+                if (!controller.timeline) {
+                    var filtering by remember { mutableStateOf(false) }
+                    Where(
+                        state.path, controller.floor, up = { controller.goUp() },
+                        order = state.order, onSort = controller::sortBy, onFilter = { filtering = true },
+                    )
+                    if (filtering || state.filter.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = state.filter,
+                            onValueChange = controller::filter,
+                            singleLine = true,
+                            placeholder = { Text("Part of a name") },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { filtering = false; controller.filter("") },
+                                    modifier = Modifier.semantics { contentDescription = "Stop filtering" },
+                                ) { Symbol(Glyph.CLOSE, Modifier.clearAndSetSemantics {}) }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 if (state.transfers > 0 || state.busy && !pulled && !(controller.timeline && state.months.isNotEmpty())) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -314,10 +338,18 @@ private fun SelectionMenu(controller: BrowserController, cast: CastController?, 
  * climb to, so there is no arrow -- the collections there are the top.
  */
 @Composable
-private fun Where(path: String, floor: String, up: () -> Unit) {
+private fun Where(
+    path: String,
+    floor: String,
+    up: () -> Unit,
+    order: ListingOrder,
+    onSort: (SortBy) -> Unit,
+    onFilter: () -> Unit,
+) {
     val top = path.trimEnd('/') == floor.trimEnd('/')
+    var sorting by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = if (top) 16.dp else 4.dp, end = 16.dp),
+        Modifier.fillMaxWidth().padding(start = if (top) 16.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!top) {
@@ -327,9 +359,31 @@ private fun Where(path: String, floor: String, up: () -> Unit) {
         }
         Text(
             path,
+            Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Here and not in the bar: how a folder is ordered belongs to the
+        // listing, like the path beside it (stratus-app#328).
+        Box {
+            IconButton(
+                onClick = { sorting = true },
+                modifier = Modifier.semantics { contentDescription = "Sort and filter" },
+            ) { Symbol(Glyph.SORT, Modifier.clearAndSetSemantics {}) }
+            DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+                for (by in SortBy.entries) {
+                    // The one in force says which way it runs; choosing it again turns it round.
+                    val mark = when {
+                        order.by != by -> ""
+                        order.descending -> Glyph.DESCENDING
+                        else -> Glyph.ASCENDING
+                    }
+                    Action(mark, "By ${by.name.lowercase()}") { sorting = false; onSort(by) }
+                }
+                HorizontalDivider()
+                Action(Glyph.FILTER, "Filter by name") { sorting = false; onFilter() }
+            }
+        }
     }
 }
 

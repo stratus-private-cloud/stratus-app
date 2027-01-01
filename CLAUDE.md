@@ -654,6 +654,14 @@ Three surfaces, and no more than three:
    AppSearch, and the share sheet never offers one so excluded -- found by
    the emulator, where it was simply never listed.
 
+   **A folder is ordered and narrowed on the phone** (stratus-app#328):
+   by name, size or date, folders first whichever it is as the web keeps
+   them, and to the names containing some text. `BrowserController` keeps
+   the listing as it came (`raw`) and `entries` is an arrangement of it, so
+   neither asks the server anything and both work anywhere. The order is the
+   controller's and stays as somebody walks; a filter is about one folder's
+   names and goes with it. Not in a timeline, whose order is the gallery's.
+
    **Several can be deleted at once** (stratus-app#210): holding a row or a
    tile ticks it, as in any Android file manager, and the bar becomes the
    selection's. It is one `DELETE` per file and never anything batched,

@@ -1,4 +1,6 @@
 arrow_back
+arrow_downward
+arrow_upward
 backup
 bug_report
 cast
@@ -12,6 +14,7 @@ description
 download
 edit
 event
+filter_list
 folder
 folder_zip
 image
@@ -33,6 +36,7 @@ settings
 share
 skip_next
 skip_previous
+sort
 stop
 table_chart
 upload

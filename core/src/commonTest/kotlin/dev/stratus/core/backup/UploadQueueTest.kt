@@ -104,12 +104,18 @@ class UploadQueueTest {
     }
 
     @Test
-    fun withPartOfTheLibraryInViewNothingIsDropped() = runTest {
+    fun withPartOfTheLibraryInViewItIsDroppedTooAndWithNoneItIsNot() = runTest {
+        // stratus-app#342: kept, it was retried for ever and no pass there
+        // finished. Finding it again is the pass's business.
         val queue = queue()
-        queue.enqueue(listOf(asset(1)))
-        assets.deleted += "local-1"
+        queue.enqueue(listOf(asset(1), asset(2)))
+        assets.deleted += listOf("local-1", "local-2")
         assets.access = MediaAccess.Partial
 
+        assertTrue(queue.runNext() is QueueStep.Dropped)
+        assertEquals(1, queue.outstanding().size)
+
+        assets.access = MediaAccess.None
         assertTrue(queue.runNext() is QueueStep.Retrying)
         assertEquals(1, queue.outstanding().size)
     }

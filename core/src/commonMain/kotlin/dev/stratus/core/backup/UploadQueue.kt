@@ -186,12 +186,14 @@ class UploadQueue(
      * while it waited, which no retry mends: it was tried every hour for ever
      * and the backup never said it had finished (stratus-app#307).
      *
-     * Only with the whole library in view. With part of it, or none, a
-     * photograph that cannot be seen may be one that is merely not shown.
+     * With part of the library in view it may be one that is merely not
+     * shown any more, and it is dropped all the same, or a pass there never
+     * finishes: [BackupRun] is what sees that it is found again once it can
+     * be (stratus-app#342). With none of it in view nothing is known at all.
      */
     private suspend fun deleted(upload: PendingUpload): Boolean =
         upload.origin == Origin.Library &&
-            source.access() == MediaAccess.Full &&
+            source.access() != MediaAccess.None &&
             !source.holds(upload.localId)
 
     /** Not settled: it never arrived, so one that comes back is owed again. */

@@ -109,7 +109,13 @@ class BackupRun(
             // nothing more: everything already queued is in the database and goes
             // out whatever this enumerates, and what has actually been sent is the
             // settled record's answer (stratus-app#124).
-            val assets = source.assets(instance.sources, lookingBackFrom(prepared.mark.read()))
+            //
+            // With part of the library in view there is no bound at all
+            // (stratus-app#342): what can be seen is what somebody chose by
+            // hand, which is few, and choosing an older photograph later has
+            // to find it. [advance] leaves the mark alone for the same reason.
+            val partial = source.access() == MediaAccess.Partial
+            val assets = source.assets(instance.sources, if (partial) 0 else lookingBackFrom(prepared.mark.read()))
 
             // On a connection somebody pays for, a cold start parks before it
             // walks (stratus-app#235): asking what the server holds is a
@@ -202,7 +208,14 @@ class BackupRun(
                     // A retry, a partial upload or one the system is now carrying
                     // is neither done nor lost: the row stays, and this pass simply
                     // moves on to whatever is next.
-                    is QueueStep.Retrying, is QueueStep.Progressed, is QueueStep.Dropped -> report
+                    is QueueStep.Retrying, is QueueStep.Progressed -> report
+                    is QueueStep.Dropped -> {
+                        // Dropped unseen rather than known deleted, so the
+                        // first pass with everything in view looks at all of
+                        // it once and queues this again if it is still there.
+                        if (source.access() != MediaAccess.Full) prepared.mark.reset()
+                        report
+                    }
                     is QueueStep.HandedOver -> report.copy(handedOver = report.handedOver + 1)
                 }
                 // Written per file so a screen reopened mid-backup says what is
@@ -284,6 +297,7 @@ class BackupRun(
 
     private suspend fun advance(mark: BackupMark, queue: UploadQueue, assets: List<Asset>) {
         if (assets.isEmpty() || assets.any { it.addedAtEpochMs <= 0 }) return
+        if (source.access() != MediaAccess.Full) return
         val owed = queue.outstanding(Origin.Library).mapTo(mutableSetOf()) { it.localId }
         val oldestOwed = assets.filter { it.localId in owed }.minOfOrNull { it.addedAtEpochMs }
         mark.advanceTo(oldestOwed?.minus(1) ?: assets.maxOf { it.addedAtEpochMs })

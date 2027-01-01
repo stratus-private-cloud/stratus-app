@@ -121,6 +121,15 @@ are made:
   the rule underneath is that **nothing writes an absence down**: Android
   re-asks when it binds the row, and scrolling back is the retry.
 
+  **The app's own grid does ask again, and a picture outlives the process**
+  (stratus-app#320). A tile sits out the wait it was given and tries a few
+  times while it is on screen. What was fetched is kept in the cache
+  database as well as in memory -- `KeptThumbnails`, sixty-four megabytes,
+  oldest fetched first, emptied with the rest on signing out -- so a cold
+  start draws the grid without asking. And the screen keeps the last
+  sixty-four tiles it decoded (`TilePictures`), because one scrolled back
+  was the JPEG decoded again behind an icon.
+
   It also found the reason none of this had ever been visible. The address is
   signed, and it was signed **with a clock of zero** -- a link that expired on
   the second of January 1970 -- which `readable` answers with a `403` before it

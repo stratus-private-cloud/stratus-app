@@ -72,6 +72,8 @@ class Thumbnails(
     atOnce: Int = AT_ONCE,
     private val keepBytes: Long = KEEP_BYTES,
     private val now: () -> Long = { getTimeMillis() },
+    /** Where a picture outlives the process (stratus-app#320); null keeps them in memory alone. */
+    private val onDisk: (suspend () -> KeptThumbnails)? = null,
 ) {
     private val slots = Semaphore(atOnce)
     private val lock = Mutex()
@@ -135,13 +137,36 @@ class Thumbnails(
         return slots.withPermit { recall(key) ?: left() ?: keep(key, fetch(connection.http, url)) }
     }
 
-    private suspend fun recall(key: String): Thumbnail.Picture? = lock.withLock {
-        // Taken out and put back so that iteration order is least recently used first.
-        kept.remove(key)?.also { kept[key] = it }
+    private suspend fun recall(key: String): Thumbnail.Picture? {
+        lock.withLock {
+            // Taken out and put back so that iteration order is least recently used first.
+            kept.remove(key)?.also { kept[key] = it }
+        }?.let { return it }
+        // A cache that cannot be read is a picture fetched again and nothing worse.
+        val stored = try {
+            onDisk?.invoke()?.get(key)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return Thumbnail.Picture(stored).also { remember(key, it) }
     }
 
     private suspend fun keep(key: String, answer: Thumbnail): Thumbnail {
         if (answer !is Thumbnail.Picture || answer.bytes.size > keepBytes) return answer
+        remember(key, answer)
+        try {
+            onDisk?.invoke()?.put(key, answer.bytes, now())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Kept in memory all the same.
+        }
+        return answer
+    }
+
+    private suspend fun remember(key: String, answer: Thumbnail.Picture) {
         lock.withLock {
             kept.put(key, answer)?.let { keptBytes -= it.bytes.size }
             keptBytes += answer.bytes.size
@@ -151,7 +176,6 @@ class Thumbnails(
                 oldest.remove()
             }
         }
-        return answer
     }
 
     private suspend fun fetch(http: HttpClient, url: String): Thumbnail = try {

@@ -355,6 +355,8 @@ private fun SignedIn(
                 onSignOut = {
                     scope.launch {
                         signedIn.signOut()
+                        // Another server has other pictures at the same paths.
+                        TilePictures.clear()
                         onInstancesChanged()
                         stack = listOf(Screen.Browser)
                     }
@@ -511,11 +513,24 @@ private fun Parts(current: Part, onSelect: (Part) -> Unit) {
 
 /** An album's cover, or a photograph's or a recording's thumbnail; nothing for anything else. */
 private suspend fun pictureOf(container: AppContainer, entry: DavResource): ImageBitmap? {
-    val answer = container.thumbnails.tile(entry, TILE_PIXELS)
+    TilePictures.peek(entry)?.let { return it }
+    var answer = container.thumbnails.tile(entry, TILE_PIXELS)
+    // A refusal is not an absence: the server was busy, and the tile kept
+    // its icon until it left the screen and came back (stratus-app#320).
+    // Whoever asked stops this by going away.
+    var asked = 1
+    while (answer is Thumbnail.NotNow && asked++ < TILE_TRIES) {
+        delay(answer.afterMs)
+        answer = container.thumbnails.tile(entry, TILE_PIXELS)
+    }
     // Decoded off the main thread, which is where a tile asks from: a grid
     // binds dozens at once (stratus-app#236).
-    return (answer as? Thumbnail.Picture)?.let { withContext(Dispatchers.Default) { decodePicture(it.bytes) } }
+    return (answer as? Thumbnail.Picture)
+        ?.let { withContext(Dispatchers.Default) { decodePicture(it.bytes) } }
+        ?.also { TilePictures.keep(entry, it) }
 }
+
+private const val TILE_TRIES = 4
 
 // 300 and not a pixel more: a Stratus rounds up to 96, 300 or 1200 and makes
 // only the first two ahead, so 320 was a 1200-pixel decode per film on demand

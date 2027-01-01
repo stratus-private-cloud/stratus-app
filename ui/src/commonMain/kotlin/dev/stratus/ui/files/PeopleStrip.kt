@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.dav.DavResource
+import dev.stratus.ui.TilePictures
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
 
@@ -57,7 +58,7 @@ fun PeopleStrip(
 
 @Composable
 private fun Face(person: DavResource, picture: suspend (DavResource) -> ImageBitmap?, onPerson: (DavResource) -> Unit) {
-    val face by produceState<ImageBitmap?>(null, person.path) { value = picture(person) }
+    val face by produceState<ImageBitmap?>(TilePictures.peek(person), person.path) { value = picture(person) }
     Box(
         Modifier.size(48.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)

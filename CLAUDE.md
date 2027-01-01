@@ -180,6 +180,16 @@ Three decisions in it are worth keeping:
   not enforce access groups**, so that part looks right there whatever it
   says, and only a device proves it -- which waits on stratus-app#5.
 
+**The copy the system keeps has two notes beside it** (stratus-app#313),
+written by `DocumentTree.provide` and `send`, so the rule is tested without a
+Mac. `.etag` is the version it was fetched at, and while the server still
+says the same an open downloads nothing. `.unsent` marks an edit the server
+has not taken: the copy is not thrown away, the next open sends it again
+instead of fetching over it, and the row says why through `uploadingError`
+-- that last part only while the extension's process lives. An enumeration is
+kept as the tree's listing, so asking about a row is not a `PROPFIND` each,
+and a file's type comes from its name.
+
 What neither platform promises is synchronisation: no local copy of the tree,
 no offline edits, no conflict resolution. Both are clients that read when they
 are asked.

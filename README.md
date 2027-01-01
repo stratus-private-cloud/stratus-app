@@ -353,6 +353,13 @@ where no proxy has rewritten it.
 Signed in at any other address, or against any other server, there is one
 browser and it opens where it was pointed.
 
+In Files -- and anywhere on another server -- the bar makes a folder where
+you are, and a row's menu moves or copies it to another: a dialog walks the
+tree to the folder meant. Several selected go together from the bar's three
+dots. Nothing is ever replaced: a name already taken there lands beside it as
+`(2)`. These are `MKCOL`, `MOVE` and `COPY`, so they work against any server
+that has them.
+
 A folder is listed folders first and by name, and the button at the end of
 its path orders it by name, size or date instead -- choosing the one in force
 turns it round -- or narrows it to the names with some text in them. Both are

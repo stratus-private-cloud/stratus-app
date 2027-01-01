@@ -1,8 +1,12 @@
 package dev.stratus.ui.files
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
@@ -21,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.cast.clockOf
@@ -29,6 +35,8 @@ import dev.stratus.core.dav.DavResource
 import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.Confirmation
 import dev.stratus.core.share.ShareLife
+import dev.stratus.ui.Glyph
+import dev.stratus.ui.Symbol
 import dev.stratus.ui.backup.size
 import dev.stratus.ui.dateTime
 import dev.stratus.ui.mapUri
@@ -75,6 +83,67 @@ internal fun RenameDialog(target: DavResource, controller: BrowserController) {
         },
         dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+internal fun NewFolderDialog(controller: BrowserController) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = controller::dismiss,
+        title = { Text("New folder") },
+        text = {
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Its name") })
+        },
+        confirmButton = {
+            TextButton(onClick = { controller.confirmNewFolder(name) }) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * Where something is moved or copied to: the folder named at the top, its
+ * folders to walk into and the way back out, and a button that means here.
+ */
+@Composable
+internal fun PlaceDialog(place: Confirmation.Place, controller: BrowserController) {
+    val verb = if (place.copy) "Copy" else "Move"
+    val what = place.targets.singleOrNull()?.name ?: "${place.targets.size} items"
+    AlertDialog(
+        onDismissRequest = controller::dismiss,
+        title = { Text("$verb $what to") },
+        text = {
+            Column {
+                Text(place.into, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (place.looking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (place.failed) Text("This folder could not be listed.", Modifier.padding(top = 8.dp))
+                // A dialog does not scroll by itself, and a tree's top folder can hold hundreds.
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    if (place.into.trimEnd('/') != controller.floor.trimEnd('/')) {
+                        Folder(Glyph.BACK, "The folder above") { controller.lookInto(null) }
+                    }
+                    for (folder in place.folders) {
+                        Folder(Glyph.FOLDER, folder.name) { controller.lookInto(folder) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = controller::confirmPlace, enabled = place.possible) { Text("$verb here") }
+        },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Folder(glyph: String, name: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(glyph, Modifier.clearAndSetSemantics {})
+        Text(name, Modifier.padding(start = 16.dp))
+    }
 }
 
 /**

@@ -9,9 +9,12 @@ chevron_right
 close
 cloud
 contact_page
+content_copy
+create_new_folder
 delete
 description
 download
+drive_file_move
 edit
 event
 filter_list

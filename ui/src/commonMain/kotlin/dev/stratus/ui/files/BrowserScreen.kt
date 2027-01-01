@@ -171,10 +171,16 @@ fun BrowserScreen(
                             // can be done to files together, so folders alone
                             // have nothing more (stratus-app#329).
                             val chosen = state.entries.filter { it.path in state.selected }
-                            if (chosen.size == 1 || chosen.any { !it.isDirectory }) {
-                                SelectionMenu(controller, cast, chosen.singleOrNull())
+                            if (chosen.size == 1 || controller.writes || chosen.any { !it.isDirectory }) {
+                                SelectionMenu(controller, cast, chosen.singleOrNull(), files = chosen.any { !it.isDirectory })
                             }
                         } else {
+                            if (controller.writes) {
+                                IconButton(
+                                    onClick = { controller.ask(Confirmation.NewFolder) },
+                                    modifier = Modifier.semantics { contentDescription = "New folder" },
+                                ) { Symbol(Glyph.NEW_FOLDER, Modifier.clearAndSetSemantics {}) }
+                            }
                             if (onUpload != null) {
                                 IconButton(
                                     onClick = onUpload,
@@ -306,13 +312,15 @@ fun BrowserScreen(
         is Confirmation.Rename -> RenameDialog(pending.target, controller)
         is Confirmation.Share -> ShareDialog(pending.target, controller)
         is Confirmation.Details -> DetailsDialog(pending, controller)
+        is Confirmation.NewFolder -> NewFolderDialog(controller)
+        is Confirmation.Place -> PlaceDialog(pending, controller)
         null -> {}
     }
 }
 
 /** What else can be done with what is ticked, behind the bar's three dots: [only]'s own menu when it is alone. */
 @Composable
-private fun SelectionMenu(controller: BrowserController, cast: CastController?, only: DavResource?) {
+private fun SelectionMenu(controller: BrowserController, cast: CastController?, only: DavResource?, files: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(
@@ -323,8 +331,14 @@ private fun SelectionMenu(controller: BrowserController, cast: CastController?, 
             if (only != null) {
                 Actions(only, controller, cast, onPlay = null, onSelect = null, close = { open = false; controller.clearSelection() })
             } else {
-                Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
-                Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+                if (files) {
+                    Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
+                    Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+                }
+                if (controller.writes) {
+                    Action(Glyph.MOVE, "Move to…") { open = false; controller.askWhereToForSelected(copy = false) }
+                    Action(Glyph.COPY, "Copy to…") { open = false; controller.askWhereToForSelected(copy = true) }
+                }
             }
         }
     }
@@ -688,6 +702,10 @@ private fun Actions(
     }
     if (controller.canShare) {
         Action(Glyph.SHARE, "Share a link") { close(); controller.ask(Confirmation.Share(entry)) }
+    }
+    if (controller.writes && entry.source == null) {
+        Action(Glyph.MOVE, "Move to…") { close(); controller.askWhereTo(listOf(entry), copy = false) }
+        Action(Glyph.COPY, "Copy to…") { close(); controller.askWhereTo(listOf(entry), copy = true) }
     }
     // A generated collection refuses a rename: what it lists is named by the server.
     if (entry.source == null) Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }

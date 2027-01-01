@@ -207,6 +207,123 @@ class BrowserControllerTest {
         assertEquals(listOf("c.txt"), browser.names())
     }
 
+    /** A tree with a folder in it, answering 412 to a move or a copy onto [taken]. */
+    private fun tree(scope: TestScope, taken: String? = null) = controller(scope, floor = "/files/") { request ->
+        when (request.method.value) {
+            "PROPFIND" -> HttpStatusCode.MultiStatus to when (request.url.encodedPath.trimEnd('/')) {
+                "/files/album" -> listing("/files/album/inner" to true, "/files/album/old.txt" to false)
+                else -> listing("/files/album" to true, "/files/a.txt" to false, "/files/b.txt" to false)
+            }
+            "MOVE", "COPY" ->
+                if (request.headers[HttpHeaders.Destination] == taken) HttpStatusCode.PreconditionFailed to "" else HttpStatusCode.Created to ""
+            else -> HttpStatusCode.Created to ""
+        }
+    }
+
+    private fun wrote() = seen.filter { it.method.value in setOf("MKCOL", "MOVE", "COPY") }
+        .map { listOfNotNull(it.method.value, it.url.encodedPath, it.headers[HttpHeaders.Destination]).joinToString(" ") }
+
+    @Test
+    fun aFolderIsMadeWhereSomebodyIs() = runTest {
+        val browser = tree(this)
+        browser.start()
+        browser.enter(browser.settled().entries.first())
+        browser.state.first { !it.busy && it.path == "/files/album" }
+
+        // Asked for first, like everything that changes something.
+        browser.confirmNewFolder("never")
+        browser.ask(Confirmation.NewFolder)
+        browser.confirmNewFolder("a/b")
+        browser.confirmNewFolder(" holiday ")
+        browser.settled()
+
+        assertEquals(listOf("MKCOL /files/album/holiday"), wrote())
+        assertNull(browser.state.value.pending)
+    }
+
+    @Test
+    fun whereToIsAFolderWalkedToAndNotTheOneBeingMoved() = runTest {
+        val browser = tree(this)
+        browser.start()
+        val (album, a) = browser.settled().entries
+        suspend fun place() = browser.state.first { (it.pending as? Confirmation.Place)?.looking == false }.pending as Confirmation.Place
+
+        browser.askWhereTo(listOf(a), copy = false)
+        val here = place()
+        assertEquals("/files/", here.into)
+        assertEquals(listOf("album"), here.folders.map { it.name })
+        // It is already here, so there is nothing to do yet.
+        assertTrue(!here.possible)
+
+        browser.lookInto(album)
+        val inside = browser.state.first { (it.pending as? Confirmation.Place)?.let { p -> !p.looking && p.into == "/files/album/" } == true }
+            .pending as Confirmation.Place
+        assertEquals(listOf("inner"), inside.folders.map { it.name })
+        assertTrue(inside.possible)
+
+        browser.lookInto(null)
+        assertEquals("/files/", place().into)
+        browser.dismiss()
+
+        // A folder is not somewhere to walk while it is the thing being moved.
+        browser.askWhereTo(listOf(album), copy = false)
+        assertEquals(emptyList(), place().folders)
+        browser.dismiss()
+        browser.askWhereTo(listOf(album), copy = true)
+        assertEquals(listOf("album"), place().folders.map { it.name })
+    }
+
+    @Test
+    fun whatIsTickedIsMovedToTheFolderChosenAndATakenNameLandsBesideIt() = runTest {
+        val browser = tree(this, taken = "http://host/files/album/b.txt")
+        browser.start()
+        val (album, a, b) = browser.settled().entries
+        browser.toggle(a)
+        browser.toggle(b)
+
+        browser.askWhereToForSelected(copy = false)
+        browser.state.first { (it.pending as? Confirmation.Place)?.looking == false }
+        browser.lookInto(album)
+        browser.state.first { (it.pending as? Confirmation.Place)?.possible == true }
+        browser.confirmPlace()
+        val state = browser.settled()
+
+        assertEquals(
+            listOf(
+                "MOVE /files/a.txt http://host/files/album/a.txt",
+                "MOVE /files/b.txt http://host/files/album/b.txt",
+                "MOVE /files/b.txt http://host/files/album/b%20%282%29.txt",
+            ),
+            wrote(),
+        )
+        assertNull(state.failure)
+        assertTrue(state.selected.isEmpty())
+        assertTrue(seen.filter { it.method.value == "MOVE" }.all { it.headers[HttpHeaders.Overwrite] == "F" })
+    }
+
+    @Test
+    fun aCopyBesideItselfIsTheSecondOfThatName() = runTest {
+        val browser = tree(this, taken = "http://host/files/a.txt")
+        browser.start()
+        val a = browser.settled().entries[1]
+
+        browser.askWhereTo(listOf(a), copy = true)
+        browser.state.first { (it.pending as? Confirmation.Place)?.possible == true }
+        browser.confirmPlace()
+        browser.settled()
+
+        assertEquals(listOf("COPY /files/a.txt http://host/files/a.txt", "COPY /files/a.txt http://host/files/a%20%282%29.txt"), wrote())
+    }
+
+    @Test
+    fun nothingIsMovedOrMadeInACollectionTheServerGenerates() = runTest {
+        assertTrue(controller(this, answer = listingOf()).writes)
+        assertTrue(controller(this, floor = "/files/", answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/music/", answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/photos/", timeline = true, answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/trash/", trash = true, answer = listingOf()).writes)
+    }
+
     @Test
     fun aStratusOpensOnItsFiles() = runTest {
         val browser = controller(this, server = "Stratus/1.2.3", answer = listingOf("/files/photos" to true))

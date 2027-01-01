@@ -1596,6 +1596,34 @@ blob in an ordinary file. "Never in ordinary preferences" is satisfied in
 substance, since the file holds ciphertext undecryptable without a key the app
 cannot export, but not in letter.
 
+## Languages (stratus-app#390)
+
+**English and Spanish, and the English sentence is the key** -- the web UI's
+own scheme (stratus-backend#738), so a text is written where it is said and
+goes through `t`, and a language is a map from those sentences to its own.
+`dev.stratus.core.i18n`, in `:core` because it says things too: a
+notification, the tile, what a car is told. Kotlin and not resources, for the
+reason the symbols font is a constant: a Compose resource does not reach the
+iOS bundle here. What varies in a sentence is numbered, `{0}`, and `plural`
+is one-and-other, which both languages share.
+
+**`CatalogueTest` is what keeps it whole.** It reads every `t(…)` and
+`plural(…)` out of the source and fails on a sentence a language lacks, on a
+translation nothing says any more, and on a translation that fills other
+places than its sentence. So a sentence has to be a literal -- a template is
+a different string for every file -- or a `const val` named in capitals.
+
+**The language is the phone's, asked at every sentence**: the first of its
+preferred languages the app speaks, and English is one of them. Android reads
+the whole `LocaleList` rather than `Locale.getDefault()`, which is what the
+system settled on against the APK's resources -- and the sentences are not
+resources. `localeFilters` keeps the libraries' own strings to the same two,
+and `locales_config.xml` and `CFBundleLocalizations` make each system offer
+the choice for this app alone. **A change of language makes the activity
+again**, the one configuration change that does (see #302 above): nothing
+on screen subscribes to a language. The emulator is in English, so the
+end-to-end suite reads the keys.
+
 ## Marks (stratus-app#195)
 
 **Every mark is a character of a Material Symbols subset**, drawn by

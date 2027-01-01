@@ -108,7 +108,7 @@ jobs:
       # separate question and only arrives the day this goes to somebody else.
       # `error` rather than a silent skip: an artifact nobody notices is missing
       # is worse than a failed build.
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: stratus-app-debug-apk
           path: androidApp/build/outputs/apk/play/debug/*.apk
@@ -242,7 +242,7 @@ jobs:
           PY
 
       # A crash is in logcat and nowhere else.
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: e2e-results

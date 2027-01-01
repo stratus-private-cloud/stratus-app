@@ -74,6 +74,7 @@ import dev.stratus.core.files.HandUploadState
 import dev.stratus.core.files.TimelineMonth
 import dev.stratus.core.files.isPicture
 import dev.stratus.core.files.kindOf
+import dev.stratus.core.media.hasRowPicture
 import dev.stratus.core.play.MusicController
 import dev.stratus.core.play.VideoController
 import dev.stratus.ui.TilePictures
@@ -261,6 +262,7 @@ fun BrowserScreen(
                                     selected = entry.path in state.selected,
                                     selecting = selecting,
                                     onSelect = if (controller.trash) null else controller::toggle,
+                                    picture = cover,
                                 )
                                 HorizontalDivider()
                             }
@@ -482,15 +484,31 @@ internal fun Entry(
     selecting: Boolean = false,
     /** Ticks or unticks this row; null where rows cannot be selected, such as search results. */
     onSelect: ((DavResource) -> Unit)? = null,
+    /** The picture a Stratus has of a photograph or a recording in its tree (stratus-app#333). */
+    picture: (suspend (DavResource) -> ImageBitmap?)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // Asked only for a row that can have one: every other row would start a
+    // coroutine to be told no.
+    val shown = if (picture != null && hasRowPicture(entry)) {
+        produceState<ImageBitmap?>(TilePictures.peek(entry), entry.path) { value = picture(entry) }.value
+    } else {
+        null
+    }
 
     // The web UI's row: the kind on the left and every action behind one
     // gear on the right. Tapping and holding the row still open the same menu,
     // since the gear is a small target and the row is the whole width.
     ListItem(
         leadingContent = {
-            if (selected) Symbol(Glyph.SELECTED, color = MaterialTheme.colorScheme.primary) else Symbol(markOf(entry))
+            when {
+                selected -> Symbol(Glyph.SELECTED, color = MaterialTheme.colorScheme.primary)
+                shown != null -> Image(
+                    shown, contentDescription = null,
+                    Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop,
+                )
+                else -> Symbol(markOf(entry))
+            }
         },
         colors = ListItemDefaults.colors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else ListItemDefaults.containerColor,

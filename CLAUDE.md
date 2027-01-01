@@ -130,6 +130,12 @@ are made:
   sixty-four tiles it decoded (`TilePictures`), because one scrolled back
   was the JPEG decoded again behind an icon.
 
+  **A row in the tree has one too** (stratus-app#333): a photograph or a
+  recording under `files/` was an icon, and only the generated collections
+  drew pictures. `Thumbnails.tile` answers it at 96 pixels, and only where
+  the caller says the tree is a Stratus's, since a path cannot tell that
+  `files/` from a folder of the same name on another server.
+
   It also found the reason none of this had ever been visible. The address is
   signed, and it was signed **with a clock of zero** -- a link that expired on
   the second of January 1970 -- which `readable` answers with a `403` before it

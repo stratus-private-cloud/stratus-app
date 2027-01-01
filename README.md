@@ -335,8 +335,9 @@ On a Stratus signed in at its origin, the app is split the way the web UI is:
 a bar at the bottom moves between Files, Photos, Music and Videos, each a
 browser that stays inside its own collection, and Trash is in the settings
 menu beside Backup and Server. On Android the same four are on the app icon's
-long press, as the web app's are. Music draws an artist's albums as a grid of
-covers, and **Photos and Videos are each one scroll of thumbnails, newest first
+long press, as the web app's are. In Files a photograph or a video has its
+picture beside its name, the server's own thumbnail. Music draws an artist's
+albums as a grid of covers, and **Photos and Videos are each one scroll of thumbnails, newest first
 under a heading per month**, as the web's gallery is, rather than folders of
 years and months to walk; older months load as you reach them, one listing
 each. Within a month they are in the web's order, newest first by when the

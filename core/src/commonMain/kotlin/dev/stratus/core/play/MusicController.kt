@@ -30,8 +30,12 @@ class MusicController(
 
     fun position(): Pair<Long, Long?> = player.position()
 
-    /** Whether there is anything in this file for the player. */
-    fun canPlay(entry: DavResource): Boolean = isTrack(entry)
+    /**
+     * Whether there is anything in this file for the player, and a link to
+     * hand it: without one -- any server that is not a Stratus -- Play was
+     * offered and did nothing (stratus-app#312).
+     */
+    fun canPlay(entry: DavResource): Boolean = isTrack(entry) && links.signs(entry.source ?: entry.path)
 
     /**
      * Plays [chosen] and then whatever follows it among [siblings], in the

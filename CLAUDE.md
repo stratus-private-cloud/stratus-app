@@ -525,6 +525,9 @@ Three surfaces, and no more than three:
    built with the app's own pinning, because a self-hosted certificate is the
    normal case. iOS is `AVPlayer` with a queue of our own, since
    `AVQueuePlayer` forgets a track once it has played; it cannot honour a pin.
+   **Play is offered only where a link can be signed** (stratus-app#312),
+   for music and films alike: on any other server there is no key, the
+   action did nothing, and a tap is Open again, which works anywhere.
    The end of an item is announced by every player in the process, so the
    queue moves on only for its own item -- a film ending on the video screen
    used to skip the music (stratus-app#309).

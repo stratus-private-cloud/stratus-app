@@ -56,7 +56,8 @@ class VideoController(
     private val trust: TrustPolicy,
     private val now: () -> Long = { getTimeMillis() / 1000 },
 ) {
-    fun canPlay(entry: DavResource): Boolean = !entry.isDirectory && isVideo(entry)
+    fun canPlay(entry: DavResource): Boolean =
+        !entry.isDirectory && isVideo(entry) && links.signs(entry.source ?: entry.path)
 
     fun play(entry: DavResource) {
         videoSourceFor(entry, links, now())?.let { screen.show(it, trust) }

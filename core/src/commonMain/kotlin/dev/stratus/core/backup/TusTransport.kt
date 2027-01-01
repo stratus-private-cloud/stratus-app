@@ -39,7 +39,7 @@ import kotlinx.io.RawSource
 class TusTransport(
     private val http: HttpClient,
     private val endpoint: String,
-    /** Whether the file is there and with what ETag, neither of which tus itself reports. */
+    /** Whether the file is there, which tus itself does not report, asked only when an upload is picked up again. */
     private val held: suspend (UploadTarget) -> Held,
 ) : Transport {
 
@@ -127,9 +127,10 @@ class TusTransport(
 
         val reached = response.headers[TusProtocol.UPLOAD_OFFSET]?.toLongOrNull() ?: from
         return if (reached >= target.size) {
-            // The server's own word that it finished, so a file that cannot
-            // be asked about costs the ETag and nothing else.
-            UploadOutcome.Done((held(target) as? Held.There)?.etag)
+            // The server's own word that it finished. The path used to be
+            // asked about as well, for an ETag nothing reads: a round trip
+            // per file, fifty thousand on a first backup (stratus-app#316).
+            UploadOutcome.Done(null)
         } else {
             UploadOutcome.Interrupted(Resume(handle, reached))
         }

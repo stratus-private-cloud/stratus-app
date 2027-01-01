@@ -33,8 +33,11 @@ class TusTransportTest {
             val (status, headers) = answer(request)
             respond("", status, headers)
         }
-        return TusTransport(HttpClient(engine), "http://host/tus/") { held }
+        return TusTransport(HttpClient(engine), "http://host/tus/") { asked++; held }
     }
+
+    /** How often the path was asked about, which is a round trip each time. */
+    private var asked = 0
 
     private fun bytes(from: Long) = Buffer().apply { write(ByteArray(10), from.toInt(), 10) }
 
@@ -48,7 +51,9 @@ class TusTransportTest {
         }
         // There is no "finish" in the protocol: the file exists once the upload
         // is as long as it said it would be.
-        assertEquals(UploadOutcome.Done("the-etag"), transport.send(target, null, uploadBody(::bytes)))
+        assertEquals(UploadOutcome.Done(null), transport.send(target, null, uploadBody(::bytes)))
+        // And nothing more is asked: the last answer said so (stratus-app#316).
+        assertEquals(0, asked)
     }
 
     @Test
@@ -112,7 +117,7 @@ class TusTransportTest {
             }
         }
         assertEquals(
-            UploadOutcome.Done("the-etag"),
+            UploadOutcome.Done(null),
             transport.send(target, Resume("http://host/tus/abc", 4), uploadBody(::bytes)),
         )
         // Asked, not assumed -- and the bytes go out from the answer.

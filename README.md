@@ -445,8 +445,11 @@ nothing; anything else is the server's HLS, which copies the picture across and
 re-encodes only what the phone could not decode. On Android a file that turns
 out to hold a codec the phone lacks is retried as HLS. Android's player is the
 app's own, iOS's is the system's, with AirPlay and picture in picture. Starting
-a film pauses the music. Not yet: carrying on where you stopped, subtitles, and
-playing a film with the screen off.
+a film pauses the music. **A film closed half way is offered from there** the
+next time -- Continue, or From the start -- unless it was left in its first or
+last half minute. Where each was left is kept on the phone, for the last two
+hundred films, and signing out forgets it; another phone or the web does not
+know. Not yet: subtitles, and playing a film with the screen off.
 
 ## Sharing
 

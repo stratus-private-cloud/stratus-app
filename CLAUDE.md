@@ -704,6 +704,16 @@ Three surfaces, and no more than three:
    as Android's fallback for a codec the phone lacks, and HLS for everything
    else -- so the server only works for the films a phone cannot take.
 
+   **A film left half way is offered from there** (stratus-app#334).
+   Where is kept on the phone, in `film_positions`, by the file's own path
+   -- `source`, so Files and Videos agree -- because a position on the
+   server would be a property only a Stratus has, written from a player.
+   `VideoController` asks before it plays (`asking`), and `resumeAt` is the
+   rule: not in the first or the last half minute. The screen is handed a
+   callback: Android calls it from `onStop`, through `FilmLeft` since a
+   function cannot ride an intent; iOS every ten seconds of play, since
+   `AVPlayerViewController` says nothing when it is swiped away.
+
    **Its bar is the app's bar** (stratus-app#140): the mark and the word
    `Stratus` on the left, the menu on the right, and the same thing whatever
    folder is open -- which is the web UI's navbar, and deliberately. What was

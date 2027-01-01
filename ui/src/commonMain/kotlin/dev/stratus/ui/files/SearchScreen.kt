@@ -18,9 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.cast.CastController
@@ -49,6 +52,8 @@ fun SearchScreen(
     /** Walks the browser to a folder and leaves this screen behind. */
     onOpenFolder: (DavResource) -> Unit,
     onClose: () -> Unit,
+    /** A found photograph's or recording's picture, where the server has one. */
+    picture: (suspend (DavResource) -> ImageBitmap?)? = null,
 ) {
     val state by search.state.collectAsState()
     val browsing by browser.state.collectAsState()
@@ -95,10 +100,17 @@ fun SearchScreen(
 
                 state.empty -> Explain("Nothing matches \"${state.ran}\".")
 
-                else -> Results(state, browser, cast, onOpenFolder)
+                else -> Results(state, browser, cast, onOpenFolder, picture)
             }
         }
         browsing.viewing?.let { PhotoViewer(it, browser) }
+    }
+    Pending(browsing.pending, browser)
+
+    // A result renamed, moved or deleted from its menu is a row that is no longer true.
+    val before = remember(browser) { browser.state.value.changes }
+    LaunchedEffect(browsing.changes) {
+        if (browsing.changes != before) search.again()
     }
 }
 
@@ -108,6 +120,7 @@ private fun Results(
     browser: BrowserController,
     cast: CastController?,
     onOpenFolder: (DavResource) -> Unit,
+    picture: (suspend (DavResource) -> ImageBitmap?)?,
 ) {
     // Said above the list rather than at the end of it: somebody who has to
     // scroll to the bottom to learn the answer was cut has already decided
@@ -115,7 +128,7 @@ private fun Results(
     if (state.cut) Footnote("The first ${state.found.size}, and there are more.")
     LazyColumn(Modifier.fillMaxSize()) {
         items(state.found, key = { it.path }) { entry ->
-            Entry(entry, browser, cast, onEnter = onOpenFolder, onView = { browser.view(entry, state.found) })
+            Entry(entry, browser, cast, onEnter = onOpenFolder, onView = { browser.view(entry, state.found) }, picture = picture)
             HorizontalDivider()
         }
     }

@@ -335,11 +335,13 @@ On a Stratus signed in at its origin, the app is split the way the web UI is:
 a bar at the bottom moves between Files, Photos, Music and Videos, each a
 browser that stays inside its own collection, and Trash is in the settings
 menu beside Backup and Server. On Android the same four are on the app icon's
-long press, as the web app's are. Music draws an artist's albums as a grid of
-covers, and **Photos and Videos are each one scroll of thumbnails, newest first
+long press, as the web app's are. In Files a photograph or a video has its
+picture beside its name, the server's own thumbnail. Music draws an artist's
+albums as a grid of covers, and **Photos and Videos are each one scroll of thumbnails, newest first
 under a heading per month**, as the web's gallery is, rather than folders of
 years and months to walk; older months load as you reach them, one listing
-each. Within a month they are in the web's order, newest first by when the
+each, and a row of years above the scroll starts it at any of them, so 2015
+is a tap and not every month since. Within a month they are in the web's order, newest first by when the
 camera says they were taken, or by when the file arrived without that. A video's
 tile says how long it is, where the server is a Stratus that has read it. **Where the server has
 grouped the faces in them into people, Photos begins with a few of their faces
@@ -352,10 +354,25 @@ where no proxy has rewritten it.
 Signed in at any other address, or against any other server, there is one
 browser and it opens where it was pointed.
 
+In Files -- and anywhere on another server -- the bar makes a folder where
+you are, and a row's menu moves or copies it to another: a dialog walks the
+tree to the folder meant. Several selected go together from the bar's three
+dots. Nothing is ever replaced: a name already taken there lands beside it as
+`(2)`. These are `MKCOL`, `MOVE` and `COPY`, so they work against any server
+that has them.
+
+A folder is listed folders first and by name, and the button at the end of
+its path orders it by name, size or date instead -- choosing the one in force
+turns it round -- or narrows it to the names with some text in them. Both are
+done on the phone over the listing it already has, so they work against any
+server; the order stays as you walk and the filter is for the one folder.
+
 Holding a row or a tile selects it, and tapping others adds them; the bar
 then deletes the lot, asking once. Each is deleted on its own -- one `DELETE`
 each, so on a Stratus each is a line of its own in the trash -- and one the
-server refuses does not stop the rest.
+server refuses does not stop the rest. The bar's three dots download the
+files selected, one after another, or send them together to another app;
+folders among them are left out, since a folder has no bytes of its own.
 
 A row's menu has Details: its type, size, date, ETag and path, which is what
 the listing already knew -- and on a Stratus the half its indexer read, asked
@@ -364,9 +381,10 @@ its dimensions, the camera, how long it lasts and where it was -- the nearest
 town, which the server names from a table of its own, and the coordinates,
 with a button that opens them in the phone's maps app. Nothing about the place
 is looked up from the phone; the coordinates leave it only for the maps app,
-when that button is pressed. The photo viewer has the same Details behind ⓘ, and a tile
-in Photos or Videos, which has no menu, shows it when it is the only one
-selected. The indexer's half is Stratus's own properties
+when that button is pressed. The photo viewer has the same Details behind ⓘ. **A tile
+in Photos or Videos has its menu in the bar**: hold it, and while it is the
+only one selected the bar's three dots are everything a row's menu has --
+download, send, cast, share a link, Details. The indexer's half is Stratus's own properties
 (stratus-backend#502); any other server answers without them and the dialog
 is what the listing knew.
 
@@ -408,8 +426,9 @@ counted on the server yet.
 **On Android the same library is in Android Auto, on a watch and in the
 Assistant.**
 - **Where it appears:** a car's screen and a watch browse it the way they
-  browse any music app. On a Stratus that is the artists, their albums and the
-  playlists; any other server is browsed as plain folders.
+  browse any music app: the artists, their albums and the playlists. **On a
+  Stratus only** -- what plays is a signed link, so any other server has no
+  library there and the car says so.
 - **What plays:** choosing a track plays its album from there, or its playlist
   if that is where it was chosen.
 - **By voice:** "play *something* on Stratus" plays what the server's search
@@ -426,8 +445,11 @@ nothing; anything else is the server's HLS, which copies the picture across and
 re-encodes only what the phone could not decode. On Android a file that turns
 out to hold a codec the phone lacks is retried as HLS. Android's player is the
 app's own, iOS's is the system's, with AirPlay and picture in picture. Starting
-a film pauses the music. Not yet: carrying on where you stopped, subtitles, and
-playing a film with the screen off.
+a film pauses the music. **A film closed half way is offered from there** the
+next time -- Continue, or From the start -- unless it was left in its first or
+last half minute. Where each was left is kept on the phone, for the last two
+hundred films, and signing out forgets it; another phone or the web does not
+know. Not yet: subtitles, and playing a film with the screen off.
 
 ## Sharing
 

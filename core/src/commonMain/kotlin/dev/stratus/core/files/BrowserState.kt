@@ -19,11 +19,30 @@ data class BrowserState(
     val months: List<TimelineMonth> = emptyList(),
     /** Whether a timeline has older months it has not loaded yet. */
     val more: Boolean = false,
+    /**
+     * How many times something was changed on the server from here, so that
+     * a list this controller does not keep -- the search's -- knows to ask
+     * again (stratus-app#374).
+     */
+    val changes: Int = 0,
+    /** The years a timeline has anything in, newest first, to jump to (stratus-app#331). */
+    val years: List<Int> = emptyList(),
+    /** The year a timeline was started from, where somebody jumped to one; null is the newest. */
+    val from: Int? = null,
     /** Files picked by hand on their way into this folder, drawn above what is in it (stratus-app#127). */
     val uploads: List<HandUpload> = emptyList(),
     /** Where the last deletion put back from the trash landed, to be said (stratus-app#179). */
     val restored: String? = null,
+    /** How a folder's rows are ordered, which stays as somebody walks (stratus-app#328). */
+    val order: ListingOrder = ListingOrder(),
+    /** What a name has to contain to be listed, for the folder on screen alone; empty lists everything. */
+    val filter: String = "",
 )
+
+/** What a listing is ordered by. Folders stay first whichever it is, as the web's listing keeps them. */
+enum class SortBy { Name, Size, Date }
+
+data class ListingOrder(val by: SortBy = SortBy.Name, val descending: Boolean = false)
 
 /** One month of a timeline: the collection it was listed from, and its files. */
 data class TimelineMonth(val path: String, val entries: List<DavResource>) {
@@ -43,6 +62,29 @@ sealed interface Confirmation {
     /** Several at once, each its own `DELETE` and so its own line in a trash. */
     data class DeleteSeveral(val targets: List<DavResource>) : Confirmation
     data class Rename(val target: DavResource) : Confirmation
+
+    /** A name to give a folder made in the one on screen (stratus-app#327). */
+    data object NewFolder : Confirmation
+
+    /**
+     * Where [targets] are to go: a folder somebody walks to in the dialog,
+     * [into], with the folders it holds to walk on from. A choice like
+     * [Share], in the same slot for the same reason.
+     */
+    data class Place(
+        val targets: List<DavResource>,
+        /** Copied there, or moved. */
+        val copy: Boolean,
+        val into: String,
+        val folders: List<DavResource> = emptyList(),
+        val looking: Boolean = true,
+        /** Whether [into] could not be listed, which leaves only the way back out of it. */
+        val failed: Boolean = false,
+    ) : Confirmation {
+        /** Moving something into the folder it is already in is nothing to do. */
+        val possible: Boolean get() = !looking && !failed &&
+            (copy || targets.any { it.path.trimEnd('/').substringBeforeLast('/') != into.trimEnd('/') })
+    }
 
     /**
      * Not a confirmation so much as a choice of how long, but it belongs here:

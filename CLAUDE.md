@@ -130,6 +130,12 @@ are made:
   sixty-four tiles it decoded (`TilePictures`), because one scrolled back
   was the JPEG decoded again behind an icon.
 
+  **A row in the tree has one too** (stratus-app#333): a photograph or a
+  recording under `files/` was an icon, and only the generated collections
+  drew pictures. `Thumbnails.tile` answers it at 96 pixels, and only where
+  the caller says the tree is a Stratus's, since a path cannot tell that
+  `files/` from a folder of the same name on another server.
+
   It also found the reason none of this had ever been visible. The address is
   signed, and it was signed **with a clock of zero** -- a link that expired on
   the second of January 1970 -- which `readable` answers with a `403` before it
@@ -534,6 +540,12 @@ Three surfaces, and no more than three:
    The same `PROPFIND` names `duration`, on the same terms, and a film's tile
    draws it in its corner as the web's does.
 
+   **A year is a tap away** (stratus-app#331): the months come strictly in
+   turn, so an old one was a scroll through everything since. The years were
+   already listed to open the timeline; `jumpTo` starts it again with the
+   later ones left out of the queue, and `BrowserState.from` says which, so
+   a refresh stays there. The newest year is the way back.
+
    **And Photos begins with the people** when the server has any
    (stratus-backend#519): `people/` listed once with the gallery, a few faces
    from it as the first full-width item of the scroll -- the named first, each
@@ -571,9 +583,11 @@ Three surfaces, and no more than three:
    **The Android service is a `MediaLibraryService`** (stratus-app#267),
    because a library is what Android Auto, a watch and the Assistant read.
    - **The tree is `MusicLibrary`, in common code.** Each node is a WebDAV
-     path: a folder opens and an audio file plays. On a Stratus the root is
-     `music/` and `playlists/`. Anywhere else it is the server's root, so a car
-     works against any server.
+     path: a folder opens and an audio file plays, and the root is `music/`
+     and `playlists/`. **Only a Stratus has one** (stratus-app#349): what
+     plays is a signed link, so a server with no key used to be offered as a
+     tree of its own in which nothing played. It has no rows now, and the car
+     is answered with an error that says why.
    - **A car sends an id and nothing else.** `onSetMediaItems` turns it into
      the same signed links a tap makes, and plays from it to the end of its
      album. A track chosen inside a playlist plays that playlist, which is why
@@ -646,6 +660,24 @@ Three surfaces, and no more than three:
    AppSearch, and the share sheet never offers one so excluded -- found by
    the emulator, where it was simply never listed.
 
+   **A folder is made, and things are moved or copied to another**
+   (stratus-app#327): `MKCOL`, `MOVE` and `COPY`, the last new to
+   `DavClient` and pinned by the conformance suite. Where to is
+   `Confirmation.Place`, a folder walked to inside the dialog with a listing
+   a step, so the choice is state a test can read; a folder being moved is
+   not listed there, since it cannot go into itself. **Neither replaces**:
+   `Overwrite: F`, and a 412 is answered with the next ` (2)`, as a hand
+   upload and a restore are. Offered where `BrowserController.writes` --
+   the tree, and not a collection the server generates.
+
+   **A folder is ordered and narrowed on the phone** (stratus-app#328):
+   by name, size or date, folders first whichever it is as the web keeps
+   them, and to the names containing some text. `BrowserController` keeps
+   the listing as it came (`raw`) and `entries` is an arrangement of it, so
+   neither asks the server anything and both work anywhere. The order is the
+   controller's and stays as somebody walks; a filter is about one folder's
+   names and goes with it. Not in a timeline, whose order is the gallery's.
+
    **Several can be deleted at once** (stratus-app#210): holding a row or a
    tile ticks it, as in any Android file manager, and the bar becomes the
    selection's. It is one `DELETE` per file and never anything batched,
@@ -653,12 +685,34 @@ Three surfaces, and no more than three:
    its own line, which is what was asked for. Holding used to open the row's
    menu, and the three dots are that menu now.
 
+   **One alone has its whole menu there** (stratus-app#332), which is the
+   only menu a tile has: a film in Videos could be played and nothing else.
+   It is the row's own `Actions`, so a link is signed by `source` as a cast
+   is, and Rename is left out of anything a generated collection lists.
+
+   **And downloaded or sent** (stratus-app#329), from the three dots the
+   selection's bar has: `saveSelected` keeps a copy of each in turn, in one
+   job, since fifty at once would queue behind the five requests a host is
+   allowed; `sendSelected` is `FileHandoff.sendSeveral`, one
+   `ACTION_SEND_MULTIPLE` or one share sheet, with no link beside it. A
+   folder ticked is left out of both.
+
    **Films play full screen**, on a `VideoScreen` each platform implements:
    an activity of its own with Media3's `PlayerView` on Android, and
    `AVPlayerViewController` on iOS. Which URL is common code
    (`videoSourceFor`): MP4 and QuickTime as they are, with the server's HLS
    as Android's fallback for a codec the phone lacks, and HLS for everything
    else -- so the server only works for the films a phone cannot take.
+
+   **A film left half way is offered from there** (stratus-app#334).
+   Where is kept on the phone, in `film_positions`, by the file's own path
+   -- `source`, so Files and Videos agree -- because a position on the
+   server would be a property only a Stratus has, written from a player.
+   `VideoController` asks before it plays (`asking`), and `resumeAt` is the
+   rule: not in the first or the last half minute. The screen is handed a
+   callback: Android calls it from `onStop`, through `FilmLeft` since a
+   function cannot ride an intent; iOS every ten seconds of play, since
+   `AVPlayerViewController` says nothing when it is swiped away.
 
    **Its bar is the app's bar** (stratus-app#140): the mark and the word
    `Stratus` on the left, the menu on the right, and the same thing whatever
@@ -692,7 +746,11 @@ Three surfaces, and no more than three:
    `Entry` is internal rather than private: a file found is the same file, and
    a second kind of row would be a second set of things it can do. A folder
    found leaves the search and opens in the browser, because what somebody
-   wants from a folder is to be in it.
+   wants from a folder is to be in it. **And its questions are drawn here
+   too** (stratus-app#374): `Pending` is the browser's dialogs as a piece,
+   since a rename asked from a result used to appear once the search was
+   left. `BrowserState.changes` counts what was changed, and the search asks
+   its last answer `again` on it.
 
    **And the folder somebody is standing in is a scope of its own**
    (stratus-app#146). Two chips under the box, the folder first and the whole

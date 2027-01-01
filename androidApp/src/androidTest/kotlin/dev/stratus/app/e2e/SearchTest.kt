@@ -5,6 +5,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import dev.stratus.ui.Glyph
 import org.junit.Test
+import kotlin.test.assertEquals
 
 /**
  * Searching, end to end against a real backend (stratus-app#143).
@@ -41,6 +42,27 @@ class SearchTest : E2E() {
         search("lisbon")
         see("a lisbon tram.jpg")
         gone("unrelated.txt")
+    }
+
+    // stratus-app#374: the question was drawn by the browser alone, so it
+    // appeared only once the search had been left.
+    @Test
+    fun aFileFoundIsDeletedFromItsMenuAndLeavesTheResults() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/lisbon notes.txt")
+        Stratus.file("/$unique/lisbon other.txt")
+        signedIn()
+
+        search("lisbon")
+        see("lisbon other.txt")
+        tap("lisbon notes.txt")
+        tap("Delete")
+        see("Delete lisbon notes.txt?")
+        tap("Delete")
+
+        gone("lisbon notes.txt")
+        see("lisbon other.txt")
+        assertEquals(listOf("lisbon other.txt"), Stratus.names("/$unique/"))
     }
 
     // A folder found opens in the browser rather than inside the search,

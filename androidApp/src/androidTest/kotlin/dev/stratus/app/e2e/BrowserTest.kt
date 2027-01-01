@@ -9,6 +9,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import android.app.Activity
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -246,6 +248,92 @@ class BrowserTest : E2E() {
         gone("one.txt")
         gone("two.txt")
         assertEquals(listOf("kept.txt"), Stratus.names("/$unique/"))
+    }
+
+    // stratus-app#332: what a tile, which has no menu of its own, is given.
+    @Test
+    fun oneSelectedAloneHasItsWholeMenuInTheBar() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/notes.txt")
+        signedIn()
+        tap(unique)
+
+        see("notes.txt").performTouchInput { longClick() }
+        see("1 selected")
+        ui.onNodeWithContentDescription("Actions on the selected").performClick()
+        see("Share a link")
+        tap("Details")
+
+        see("$unique/notes.txt")
+        tap("Close")
+        gone("1 selected")
+    }
+
+    // stratus-app#329
+    @Test
+    fun severalAreSelectedAndDownloadedTogether() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/$unique-a.bin", ByteArray(1_000))
+        Stratus.file("/$unique/$unique-b.bin", ByteArray(2_000))
+        signedIn()
+        tap(unique)
+
+        see("$unique-a.bin").performTouchInput { longClick() }
+        tap("$unique-b.bin")
+        ui.onNodeWithContentDescription("Actions on the selected").performClick()
+        tap("Download")
+
+        ui.waitUntil(20_000) { Phone.downloads("$unique-b.bin").isNotEmpty() }
+        assertEquals(listOf(1_000L), Phone.downloads("$unique-a.bin"))
+        assertEquals(listOf(2_000L), Phone.downloads("$unique-b.bin"))
+    }
+
+    // stratus-app#328
+    @Test
+    fun aFolderIsTurnedRoundAndNarrowedByName() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/alpha.txt")
+        Stratus.file("/$unique/beta.txt")
+        signedIn()
+        tap(unique)
+        fun top(name: String) = see(name).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("alpha.txt") < top("beta.txt"))
+
+        ui.onNodeWithContentDescription("Sort and filter").performClick()
+        tap("By name")
+        ui.waitUntil(15_000) { top("beta.txt") < top("alpha.txt") }
+
+        ui.onNodeWithContentDescription("Sort and filter").performClick()
+        tap("Filter by name")
+        ui.onNode(hasSetTextAction()).performTextInput("ALP")
+        gone("beta.txt")
+        see("alpha.txt")
+    }
+
+    // stratus-app#327
+    @Test
+    fun aFolderIsMadeAndAFileMovedOutOfIt() {
+        Stratus.folder("/$unique/")
+        signedIn()
+        tap(unique)
+
+        ui.onNodeWithContentDescription("New folder").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("inside")
+        tap("Create")
+        ui.waitUntil(15_000) { Stratus.exists("/$unique/inside/") }
+        Stratus.file("/$unique/inside/notes.txt")
+        tap("inside")
+        see("notes.txt")
+
+        ui.onNodeWithContentDescription("Actions on notes.txt").performClick()
+        tap("Move to…")
+        tap("The folder above")
+        // Offered once the folder above has been listed.
+        ui.waitUntil(15_000) { ui.onAllNodes(hasText("Move here") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        tap("Move here")
+
+        gone("notes.txt")
+        assertEquals(listOf("inside", "notes.txt"), Stratus.names("/$unique/").sorted())
     }
 
     @Test

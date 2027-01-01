@@ -31,7 +31,7 @@ class FileKindTest {
         // one the viewer decodes; a film by any of these names is one to play.
         assertTrue(!isPicture(file("IMG_1.dng")))
         assertTrue(isPicture(file("IMG_1.heic")))
-        val videos = VideoController({ _, _ -> }, ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 })), TrustPolicy())
+        val videos = VideoController({ _, _, _ -> }, ShareLinks("https://host/", "edu", ShareKey.of(ByteArray(32) { 1 })), TrustPolicy())
         assertTrue(videos.canPlay(file("old.mpg")))
     }
 }

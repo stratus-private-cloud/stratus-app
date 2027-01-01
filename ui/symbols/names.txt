@@ -1,4 +1,6 @@
 arrow_back
+arrow_downward
+arrow_upward
 backup
 bug_report
 cast
@@ -7,11 +9,15 @@ chevron_right
 close
 cloud
 contact_page
+content_copy
+create_new_folder
 delete
 description
 download
+drive_file_move
 edit
 event
+filter_list
 folder
 folder_zip
 image
@@ -33,6 +39,7 @@ settings
 share
 skip_next
 skip_previous
+sort
 stop
 table_chart
 upload

@@ -26,17 +26,19 @@ class Sharing(
 
     /** Anything but [LinkAnswer.Honoured] leaves the sheet closed, and is worth saying. */
     suspend fun offer(target: DavResource, life: ShareLife): LinkAnswer {
-        // A path the server cannot sign for -- one of the generated
-        // collections, which have no rows behind them. Refused here rather
-        // than by a round trip that would come back saying the same thing.
+        // Signed where the file really is, as a cast is: a film in the
+        // timeline is listed under `videos/`, where nothing can be signed
+        // (stratus-app#332). A path with no such address is refused here
+        // rather than by a round trip that would come back saying the same.
         links.key.load()
-        var link = links.link(target.path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
+        val path = target.source ?: target.path
+        var link = links.link(path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
         var answer = support.honours(link)
         // A refusal may be about the key and not the link: a server whose
         // database was started over signs with a new one. Asked for again,
         // once, before the no is believed.
         if (answer == LinkAnswer.Refused && links.key.renew()) {
-            link = links.link(target.path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
+            link = links.link(path, target.isDirectory, life, now()) ?: return LinkAnswer.Refused
             answer = support.honours(link)
         }
         if (answer == LinkAnswer.Honoured) sheet.offer(link, target.name)

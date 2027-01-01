@@ -28,14 +28,17 @@ import dev.stratus.core.AppContainer
 import dev.stratus.core.calendars.CalendarSetup
 import dev.stratus.core.session.Ask
 import dev.stratus.core.cast.CastController
+import dev.stratus.core.cast.clockOf
 import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.SearchController
 import dev.stratus.core.files.bannerPeople
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.media.Thumbnail
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.stratus.core.signin.SignInState
@@ -272,7 +275,7 @@ private fun SignedIn(
         search = container.search(scope)?.also { it.start() }
         cast = container.cast(scope)
         music = container.music(scope)
-        videos = container.videos()
+        videos = container.videos(scope)
         calendars = container.calendarSetup()
     }
 
@@ -306,6 +309,8 @@ private fun SignedIn(
             }
         }
     }
+
+    videos?.let { ResumeDialog(it) }
 
     DisposableEffect(screen, browser) {
         back.onBack = when (screen) {
@@ -416,6 +421,7 @@ private fun SignedIn(
                         stack = listOf(Screen.Browser)
                     },
                     onClose = { leave() },
+                    picture = if (parts.size > 1) { { entry -> pictureOf(container, entry, rows = true) } } else null,
                 )
             }
         }
@@ -473,7 +479,9 @@ private fun SignedIn(
                     music = music,
                     videos = videos,
                     playOnTap = part == Part.Music || part == Part.Videos,
-                    cover = { entry -> pictureOf(container, entry) },
+                    // A row in the tree has a picture only on a Stratus, which
+                    // is the server with more than one part (stratus-app#333).
+                    cover = { entry -> pictureOf(container, entry, rows = parts.size > 1) },
                     // Albums under an artist, the other place the web draws a
                     // grid; Photos and Videos are timelines, which always are.
                     tiles = { path -> Sections.depth(path, Part.Music.floor) == 1 },
@@ -495,6 +503,21 @@ private fun SignedIn(
     }
 }
 
+/** A film left half way: from there, or from the start (stratus-app#334). */
+@Composable
+private fun ResumeDialog(videos: VideoController) {
+    val asking by videos.asking.collectAsState()
+    asking?.let { film ->
+        AlertDialog(
+            onDismissRequest = videos::dismiss,
+            title = { Text(film.title) },
+            text = { Text("You left it at ${clockOf(film.positionMs / 1000)}.") },
+            confirmButton = { TextButton(onClick = { videos.resume() }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { videos.resume(fromTheStart = true) }) { Text("From the start") } },
+        )
+    }
+}
+
 @Composable
 private fun Parts(current: Part, onSelect: (Part) -> Unit) {
     NavigationBar {
@@ -512,16 +535,16 @@ private fun Parts(current: Part, onSelect: (Part) -> Unit) {
 }
 
 /** An album's cover, or a photograph's or a recording's thumbnail; nothing for anything else. */
-private suspend fun pictureOf(container: AppContainer, entry: DavResource): ImageBitmap? {
+private suspend fun pictureOf(container: AppContainer, entry: DavResource, rows: Boolean = false): ImageBitmap? {
     TilePictures.peek(entry)?.let { return it }
-    var answer = container.thumbnails.tile(entry, TILE_PIXELS)
+    var answer = container.thumbnails.tile(entry, TILE_PIXELS, rows)
     // A refusal is not an absence: the server was busy, and the tile kept
     // its icon until it left the screen and came back (stratus-app#320).
     // Whoever asked stops this by going away.
     var asked = 1
     while (answer is Thumbnail.NotNow && asked++ < TILE_TRIES) {
         delay(answer.afterMs)
-        answer = container.thumbnails.tile(entry, TILE_PIXELS)
+        answer = container.thumbnails.tile(entry, TILE_PIXELS, rows)
     }
     // Decoded off the main thread, which is where a tile asks from: a grid
     // binds dozens at once (stratus-app#236).

@@ -318,6 +318,19 @@ class DavClient(
         if (!response.status.isSuccess()) throw response.toError(from)
     }
 
+    /**
+     * Copies a file, or a folder and everything under it, which is what a
+     * `COPY` with no `Depth` means. [overwrite] is [move]'s.
+     */
+    suspend fun copy(from: String, to: String, overwrite: Boolean = false) {
+        val response = http.request(url(from)) {
+            method = COPY
+            header(HttpHeaders.Destination, url(to))
+            header(HttpHeaders.Overwrite, if (overwrite) "T" else "F")
+        }
+        if (!response.status.isSuccess()) throw response.toError(from)
+    }
+
     /** Deletes a file, or a directory and everything under it. */
     suspend fun delete(path: String) {
         val response = http.request(url(path)) { method = HttpMethod.Delete }
@@ -371,6 +384,7 @@ class DavClient(
     private companion object {
         val PROPFIND = HttpMethod("PROPFIND")
         val MOVE = HttpMethod("MOVE")
+        val COPY = HttpMethod("COPY")
         val MKCOL = HttpMethod("MKCOL")
         val SEARCH = HttpMethod("SEARCH")
 

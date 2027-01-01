@@ -30,10 +30,11 @@ import kotlinx.io.Sink
 import kotlinx.io.readByteArray
 
 /**
- * Walking the tree, and the four things that can be done to what is in it.
+ * Walking the tree, and the things that can be done to what is in it.
  *
  * Every verb here is standard WebDAV, so this works against any server: browse
- * is PROPFIND, download is GET, rename is MOVE and delete is DELETE. The limits
+ * is PROPFIND, download is GET, rename and move are MOVE, copy is COPY, a new
+ * folder is MKCOL and delete is DELETE. The limits
  * come with them, and the one that shows is renaming a folder with anything in
  * it -- refused by Stratus today, and said so in those words rather than as a
  * generic failure that reads like a broken app.
@@ -69,6 +70,12 @@ class BrowserController(
     /** The originals the viewer has downloaded, so swiping back is not another download (stratus-app#238). */
     private val originals = KeptOriginals()
 
+    /**
+     * Whether folders are made and things moved here: the tree somebody
+     * keeps, and not a collection the server generates, which refuses both.
+     */
+    val writes: Boolean get() = !trash && !timeline && (floor == "/" || floor == STRATUS_HOME)
+
     /** Whether there is anybody to share through, which the row menu asks. */
     val canShare: Boolean get() = sharing?.offered == true
 
@@ -83,7 +90,12 @@ class BrowserController(
      */
     private val listed = LinkedHashMap<String, List<DavResource>>()
 
+    /** The folder on screen as it was listed, which [BrowserState.entries] is an arrangement of. */
+    private var raw = emptyList<DavResource>()
+
     private var running: Job? = null
+    private var arranging: Job? = null
+    private var choosing: Job? = null
     private var watching: Job? = null
     private var watched: String? = null
 
@@ -134,11 +146,17 @@ class BrowserController(
         running?.cancel()
         // What the viewer kept belongs to where it was looking.
         if (path != mutable.value.path) scope.launch { originals.clear() }
+        val staying = path == mutable.value.path
+        // Drawn at once only in the order it was kept in; any other waits for the listing.
+        val kept = listed[path.trimEnd('/')]?.takeUnless { timeline || mutable.value.order != ListingOrder() }
+        if (kept != null && !staying) raw = kept
         mutable.value = mutable.value.copy(
             path = path, busy = true, failure = null, pending = null, viewing = null, selected = emptySet(),
-            entries = listed[path.trimEnd('/')]?.takeUnless { timeline } ?: mutable.value.entries,
+            entries = kept?.takeUnless { staying } ?: mutable.value.entries,
             // Kept across the refresh after a restore, and dropped on the way anywhere else.
-            restored = mutable.value.restored.takeIf { path == mutable.value.path },
+            restored = mutable.value.restored.takeIf { staying },
+            // A filter is about one folder's names.
+            filter = mutable.value.filter.takeIf { staying }.orEmpty(),
         )
         running = scope.launch { reload() }
         watch(path)
@@ -215,11 +233,14 @@ class BrowserController(
         try {
             yearsLeft.clear()
             monthsLeft.clear()
-            yearsLeft.addAll(newestFirst(dav.list(floor)))
+            val years = newestFirst(dav.list(floor))
+            val from = mutable.value.from
+            yearsLeft.addAll(years.filter { from == null || (yearOf(it) ?: from) <= from })
             val loaded = mutableListOf<TimelineMonth>()
             while (loaded.size < maxOf(months, 1)) loaded += nextMonth() ?: break
             mutable.value = mutable.value.copy(
                 months = loaded, entries = loaded.flatMap { it.entries }, more = moreLeft(), busy = false,
+                years = years.mapNotNull(::yearOf),
             )
         } catch (e: CancellationException) {
             throw e
@@ -232,6 +253,23 @@ class BrowserController(
                 busy = false, months = emptyList(), entries = emptyList(), more = false, failure = unreachable(e),
             )
         }
+    }
+
+    /**
+     * Starts the timeline at [year] rather than at the newest (stratus-app#331):
+     * the months come strictly in turn, so 2015 was a scroll through every
+     * month since. The years were already listed to open it, and the ones
+     * after [year] are simply not walked; the newest year is the way back.
+     */
+    fun jumpTo(year: Int) {
+        val now = mutable.value
+        if (!timeline || year !in now.years) return
+        running?.cancel()
+        mutable.value = now.copy(
+            from = year.takeUnless { it == now.years.first() },
+            busy = true, failure = null, months = emptyList(), entries = emptyList(), selected = emptySet(), viewing = null,
+        )
+        running = scope.launch { openTimeline(1) }
     }
 
     /**
@@ -287,6 +325,8 @@ class BrowserController(
 
     private fun moreLeft() = yearsLeft.isNotEmpty() || monthsLeft.isNotEmpty()
 
+    private fun yearOf(path: String) = path.trimEnd('/').substringAfterLast('/').toIntOrNull()
+
     /** A year's or a month's folders, which are numbers, newest first. */
     private fun newestFirst(listing: List<DavResource>) =
         listing.filter { it.isDirectory }.sortedByDescending { it.name.toIntOrNull() ?: -1 }.map { it.path }
@@ -298,18 +338,64 @@ class BrowserController(
             listed.remove(path.trimEnd('/'))
             listed[path.trimEnd('/')] = entries
             while (listed.size > MOST_LISTED) listed.remove(listed.keys.first())
-            mutable.value = mutable.value.copy(entries = entries, busy = false)
+            raw = entries
+            arrange { it.copy(busy = false) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: DavError) {
             listed.remove(path.trimEnd('/'))
+            raw = emptyList()
             mutable.value = mutable.value.copy(busy = false, entries = emptyList(), failure = BrowserFailure.Listing(e))
         } catch (e: Exception) {
             listed.remove(path.trimEnd('/'))
+            raw = emptyList()
             // Cleared like any failed listing: the path has already moved,
             // and the previous folder's rows under this one's name would be
             // a listing of somewhere else.
             mutable.value = mutable.value.copy(busy = false, entries = emptyList(), failure = unreachable(e))
+        }
+    }
+
+    /**
+     * Orders the folder by [by], or turns it round when it already is: a
+     * name from A, and a size or a date from the largest and the newest,
+     * which is what somebody sorting by either is looking for. Done here over
+     * the listing already in hand, so it works against any server and asks
+     * nothing (stratus-app#328).
+     */
+    fun sortBy(by: SortBy) {
+        val now = mutable.value.order
+        val order = if (now.by == by) now.copy(descending = !now.descending) else ListingOrder(by, descending = by != SortBy.Name)
+        mutable.value = mutable.value.copy(order = order)
+        rearrange()
+    }
+
+    /** Lists only the names with [text] in them, whatever the case. */
+    fun filter(text: String) {
+        mutable.value = mutable.value.copy(filter = text)
+        rearrange()
+    }
+
+    private fun rearrange() {
+        if (timeline) return
+        arranging?.cancel()
+        arranging = scope.launch { arrange() }
+    }
+
+    /**
+     * Publishes [raw] in the order and under the filter asked for, with
+     * [also] applied in the same write. Asked again if either changed while
+     * it was being sorted, which happens off this thread.
+     */
+    private suspend fun arrange(also: (BrowserState) -> BrowserState = { it }) {
+        while (true) {
+            val asked = mutable.value
+            val entries = raw.arranged(asked.order, asked.filter)
+            val now = mutable.value
+            if (now.order == asked.order && now.filter == asked.filter) {
+                mutable.value = also(now.copy(entries = entries))
+                return
+            }
         }
     }
 
@@ -480,6 +566,63 @@ class BrowserController(
         if (targets.isNotEmpty()) ask(Confirmation.DeleteSeveral(targets))
     }
 
+    /** The files ticked, in the order they are listed; a folder has no bytes of its own to hand over. */
+    private fun selectedFiles(): List<DavResource> {
+        val state = mutable.value
+        return state.entries.filter { it.path in state.selected && !it.isDirectory }
+    }
+
+    /**
+     * Keeps a copy of every file ticked (stratus-app#329), one after another
+     * in a job of its own like any transfer: fifty at once would be fifty
+     * requests queued behind the five the client allows a host. One the
+     * server refuses does not stop the rest; one it never answers does.
+     */
+    fun saveSelected() = transferSeveral { files ->
+        for (file in files) {
+            try {
+                handoff.save(file.name, file.contentType, file.body)
+            } catch (e: DavError) {
+                mutable.update { it.copy(failure = it.failure ?: BrowserFailure.Transfer(file.name)) }
+            }
+        }
+    }
+
+    /** Sends every file ticked to another app at once; one alone is [sendFile], link and all. */
+    fun sendSelected() {
+        selectedFiles().singleOrNull()?.let {
+            clearSelection()
+            return sendFile(it)
+        }
+        transferSeveral { files -> handoff.sendSeveral(files) }
+    }
+
+    private fun transferSeveral(hand: suspend (List<Outgoing>) -> Unit) {
+        val files = selectedFiles()
+        if (files.isEmpty()) return
+        mutable.update { it.copy(transfers = it.transfers + 1, failure = null, selected = emptySet()) }
+        scope.launch {
+            // Which file was on its way when it failed, for the sentence that says so.
+            var going = files.first().name
+            try {
+                hand(
+                    files.map { file ->
+                        Outgoing(file.name, file.contentType) { sink ->
+                            going = file.name
+                            dav.read(file.path) { channel -> channel.writeTo(sink) }
+                        }
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutable.update { it.copy(failure = BrowserFailure.Transfer(going)) }
+            } finally {
+                mutable.update { it.copy(transfers = it.transfers - 1) }
+            }
+        }
+    }
+
     /**
      * One `DELETE` per file, in the order they are listed, which is what
      * WebDAV has and what makes each a line of its own in a Stratus's trash.
@@ -504,7 +647,7 @@ class BrowserController(
                     break
                 }
             }
-            mutable.value = mutable.value.copy(selected = emptySet())
+            mutable.value = mutable.value.let { it.copy(selected = emptySet(), changes = it.changes + 1) }
             if (timeline) relist(targets) else reload()
             if (failure != null) mutable.value = mutable.value.copy(failure = failure)
         }
@@ -542,12 +685,118 @@ class BrowserController(
         act(target) { dav.move(target.path, destination) }
     }
 
+    /** Makes a folder called [name] in the one on screen, which is a `MKCOL` (stratus-app#327). */
+    fun confirmNewFolder(name: String) {
+        if (mutable.value.pending !is Confirmation.NewFolder) return
+        val wanted = name.trim()
+        if (wanted.isEmpty() || '/' in wanted) return
+        val path = mutable.value.path.trimEnd('/') + "/" + wanted
+        change { dav.makeCollection(path) }
+    }
+
+    /** Opens the choice of where [targets] go, starting from the folder on screen. */
+    fun askWhereTo(targets: List<DavResource>, copy: Boolean) {
+        if (targets.isEmpty()) return
+        look(Confirmation.Place(targets, copy, mutable.value.path.trimEnd('/') + "/"))
+    }
+
+    fun askWhereToForSelected(copy: Boolean) {
+        val state = mutable.value
+        askWhereTo(state.entries.filter { it.path in state.selected }, copy)
+    }
+
+    /** Walks the choice into [folder], or out to the one above with none given; the floor is as far as it goes. */
+    fun lookInto(folder: DavResource?) {
+        val place = mutable.value.pending as? Confirmation.Place ?: return
+        val to = folder?.path ?: place.into.trimEnd('/').substringBeforeLast('/')
+        if (folder == null && place.into.trimEnd('/') == floor.trimEnd('/')) return
+        look(place.copy(into = to.trimEnd('/') + "/"))
+    }
+
+    private fun look(place: Confirmation.Place) {
+        val asked = place.copy(folders = emptyList(), looking = true, failed = false)
+        mutable.value = mutable.value.copy(pending = asked, failure = null)
+        choosing?.cancel()
+        choosing = scope.launch {
+            val moving = if (asked.copy) emptySet() else asked.targets.map { it.path.trimEnd('/') }.toSet()
+            val answer = try {
+                // A folder cannot be moved into itself, so it is not somewhere to walk.
+                val folders = dav.list(asked.into).filter { it.isDirectory && it.path.trimEnd('/') !in moving }
+                asked.copy(folders = folders.sortedForPeople(), looking = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                asked.copy(looking = false, failed = true)
+            }
+            if (mutable.value.pending == asked) mutable.value = mutable.value.copy(pending = answer)
+        }
+    }
+
+    /**
+     * Moves or copies what was asked about into the folder chosen, a `MOVE`
+     * or a `COPY` each. Neither ever replaces: a name taken there lands
+     * beside it as ` (2)`, as a hand upload and a restore do. One the server
+     * refuses does not stop the rest; one it never answers does.
+     */
+    fun confirmPlace() {
+        val place = mutable.value.pending as? Confirmation.Place ?: return
+        if (!place.possible) return
+        choosing?.cancel()
+        change {
+            var refused: DavError? = null
+            for (target in place.targets) {
+                if (!place.copy && target.path.trimEnd('/').substringBeforeLast('/') == place.into.trimEnd('/')) continue
+                try {
+                    placeOne(target, place)
+                } catch (e: DavError) {
+                    refused = refused ?: e
+                }
+            }
+            refused?.let { throw it }
+        }
+    }
+
+    private suspend fun placeOne(target: DavResource, place: Confirmation.Place) {
+        for (n in 1..MOST_COPIES) {
+            val to = place.into + copyName(target.name, n)
+            try {
+                if (place.copy) dav.copy(target.path, to) else dav.move(target.path, to)
+                return
+            } catch (_: DavError.PreconditionFailed) {
+            }
+        }
+        throw DavError.PreconditionFailed(place.into + target.name)
+    }
+
+    /** Something done to the folder on screen, which is then listed again whatever came of it. */
+    private fun change(work: suspend () -> Unit) {
+        running?.cancel()
+        mutable.value = mutable.value.copy(busy = true, pending = null, failure = null, restored = null, selected = emptySet())
+        running = scope.launch {
+            val failure = try {
+                work()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DavError) {
+                BrowserFailure.Operation(e)
+            } catch (e: Exception) {
+                unreachable(e)
+            }
+            // Counted either way: several are done in turn, and some may have gone through.
+            mutable.update { it.copy(changes = it.changes + 1) }
+            reload()
+            if (failure != null) mutable.value = mutable.value.copy(failure = failure)
+        }
+    }
+
     private fun act(target: DavResource, viewing: Viewing? = null, work: suspend () -> Unit) {
         running?.cancel()
         mutable.value = mutable.value.copy(busy = true, pending = null, failure = null, restored = null)
         running = scope.launch {
             try {
                 work()
+                mutable.update { it.copy(changes = it.changes + 1) }
                 if (timeline) relist(listOf(target)) else refresh()
                 if (viewing != null && mutable.value.failure == null) {
                     mutable.value = mutable.value.copy(viewing = viewing)
@@ -630,6 +879,29 @@ internal suspend fun List<DavResource>.sortedForPeople(): List<DavResource> = wi
     map { it to it.name.lowercase() }
         .sortedWith(compareByDescending<Pair<DavResource, String>> { it.first.isDirectory }.thenBy { it.second })
         .map { it.first }
+}
+
+/**
+ * [this], which is already folders first and by name, in another order or
+ * with fewer in it. Folders stay first, and a folder has neither a size nor,
+ * on most servers, a date worth comparing, so they stay by name among
+ * themselves unless it is the name being turned round.
+ */
+internal suspend fun List<DavResource>.arranged(order: ListingOrder, filter: String): List<DavResource> {
+    if (order == ListingOrder() && filter.isBlank()) return this
+    return withContext(Dispatchers.Default) {
+        val wanted = filter.trim().lowercase()
+        val listed = if (wanted.isEmpty()) this@arranged else filter { wanted in it.name.lowercase() }
+        val (folders, files) = listed.partition { it.isDirectory }
+        val sorted = when (order.by) {
+            SortBy.Name -> files
+            SortBy.Size -> files.sortedBy { it.size ?: 0 }
+            SortBy.Date -> files.sortedBy { it.lastModifiedEpochMs ?: 0 }
+        }
+        val byName = order.by == SortBy.Name
+        (if (byName && order.descending) folders.asReversed() else folders) +
+            (if (order.descending) sorted.asReversed() else sorted)
+    }
 }
 
 // A Stratus's generated collections refuse every write, so a photograph seen

@@ -2,6 +2,7 @@ package dev.stratus.core.backup
 
 import androidx.sqlite.SQLiteConnection
 import dev.stratus.core.media.KeptThumbnails
+import dev.stratus.core.play.FilmPositions
 import dev.stratus.core.sql.use
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.CoroutineDispatcher
@@ -71,6 +72,11 @@ class BackupDatabase(
         return KeptThumbnails(connection, io)
     }
 
+    suspend fun filmPositions(): FilmPositions {
+        ready()
+        return FilmPositions(connection, io)
+    }
+
     suspend fun recentFolders(): RecentFolders {
         ready()
         return RecentFolders(connection, io)
@@ -88,7 +94,7 @@ class BackupDatabase(
      * is a pass away from being queued again. So an older file is dropped.
      *
      * The rule from here is the ordinary one: a migration is added, never
-     * edited, and the next number is 13.
+     * edited, and the next number is 14.
      */
     suspend fun migrate() = withContext(io) {
         if (version() < 7) rewrite()
@@ -133,10 +139,17 @@ class BackupDatabase(
             )
             connection.execSQL("PRAGMA user_version = 12")
         }
+        if (version() < 13) {
+            // Where each film was left, to be offered from there (stratus-app#334).
+            connection.execSQL(
+                "CREATE TABLE film_positions (path TEXT PRIMARY KEY, position_ms INTEGER NOT NULL, left_at INTEGER NOT NULL)",
+            )
+            connection.execSQL("PRAGMA user_version = 13")
+        }
     }
 
     private fun rewrite() {
-        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests", "thumbnails")) {
+        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests", "thumbnails", "film_positions")) {
             connection.execSQL("DROP TABLE IF EXISTS $table")
         }
 
@@ -216,7 +229,7 @@ class BackupDatabase(
     suspend fun clear() {
         ready()
         withContext(io) {
-            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders", "thumbnails")) {
+            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders", "thumbnails", "film_positions")) {
                 connection.prepare("DELETE FROM $table").use { statement -> statement.step() }
             }
         }

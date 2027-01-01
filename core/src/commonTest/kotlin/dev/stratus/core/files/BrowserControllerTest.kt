@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
 import kotlinx.io.Sink
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,8 +39,15 @@ private class RecordingHandoff : FileHandoff {
         hold?.await()
         opened += name
     }
+    /** Set, a save reads the file as a real one does, so a refusal is the save's to meet. */
+    var reads = false
+    val several = mutableListOf<List<String>>()
     override suspend fun save(name: String, contentType: String?, body: suspend (Sink) -> Unit) {
+        if (reads) body(Buffer())
         saved += name
+    }
+    override suspend fun sendSeveral(files: List<Outgoing>) {
+        several += files.map { it.name }
     }
     override suspend fun send(name: String, contentType: String?, body: suspend (Sink) -> Unit, link: suspend () -> String?) {
         sent += name
@@ -134,6 +142,190 @@ class BrowserControllerTest {
         assertEquals(listOf("photos", "Apple.txt", "zebra.txt"), browser.state.value.entries.map { it.name })
     }
 
+    private fun sized(vararg files: Triple<String, Long, String>) = buildString {
+        append("""<multistatus xmlns="DAV:">""")
+        append("<response><href>/files/zoo</href><propstat><prop><resourcetype><collection/></resourcetype></prop>")
+        append("<status>HTTP/1.1 200 OK</status></propstat></response>")
+        append("<response><href>/files/ark</href><propstat><prop><resourcetype><collection/></resourcetype></prop>")
+        append("<status>HTTP/1.1 200 OK</status></propstat></response>")
+        for ((name, size, modified) in files) {
+            append("<response><href>/files/$name</href><propstat><prop><resourcetype/>")
+            append("<getcontentlength>$size</getcontentlength><getlastmodified>$modified</getlastmodified>")
+            append("</prop><status>HTTP/1.1 200 OK</status></propstat></response>")
+        }
+        append("</multistatus>")
+    }
+
+    private val threeFiles = sized(
+        Triple("b.txt", 300L, "Mon, 02 Nov 2026 10:00:00 GMT"),
+        Triple("a.txt", 100L, "Tue, 03 Nov 2026 10:00:00 GMT"),
+        Triple("c.txt", 200L, "Sun, 01 Nov 2026 10:00:00 GMT"),
+    )
+
+    private suspend fun BrowserController.names(wanted: (BrowserState) -> Boolean = { true }) =
+        state.first { !it.busy && wanted(it) }.entries.map { it.name }
+
+    @Test
+    fun aFolderIsOrderedBySizeOrDateOrNameWithItsFoldersFirst() = runTest {
+        val browser = controller(this) { HttpStatusCode.MultiStatus to threeFiles }
+        browser.start()
+        assertEquals(listOf("ark", "zoo", "a.txt", "b.txt", "c.txt"), browser.names())
+
+        // The largest and the newest first, which is what sorting by either is for.
+        browser.sortBy(SortBy.Size)
+        assertEquals(listOf("ark", "zoo", "b.txt", "c.txt", "a.txt"), browser.names { it.entries[2].name == "b.txt" })
+        browser.sortBy(SortBy.Size)
+        assertEquals(listOf("ark", "zoo", "a.txt", "c.txt", "b.txt"), browser.names { it.entries[2].name == "a.txt" && it.order.by == SortBy.Size })
+        browser.sortBy(SortBy.Date)
+        assertEquals(listOf("ark", "zoo", "a.txt", "b.txt", "c.txt"), browser.names { it.order.by == SortBy.Date && it.entries[3].name == "b.txt" })
+        browser.sortBy(SortBy.Name)
+        browser.sortBy(SortBy.Name)
+        assertEquals(listOf("zoo", "ark", "c.txt", "b.txt", "a.txt"), browser.names { it.entries[0].name == "zoo" })
+        assertEquals(1, seen.count { it.method.value == "PROPFIND" })
+    }
+
+    @Test
+    fun theOrderStaysAsSomebodyWalksAndAFilterDoesNot() = runTest {
+        val browser = controller(this) { HttpStatusCode.MultiStatus to threeFiles }
+        browser.start()
+        browser.settled()
+
+        browser.sortBy(SortBy.Size)
+        browser.filter("B")
+        assertEquals(listOf("b.txt"), browser.names { it.entries.size == 1 })
+
+        browser.enter(DavResource("/files/other", isDirectory = true))
+        val inside = browser.state.first { !it.busy && it.path == "/files/other" }
+        assertEquals("", inside.filter)
+        assertEquals(ListingOrder(SortBy.Size, descending = true), inside.order)
+        assertEquals(listOf("ark", "zoo", "b.txt", "c.txt", "a.txt"), inside.entries.map { it.name })
+
+        // Pulling to refresh is the same folder, and keeps what it was narrowed to.
+        browser.filter("c")
+        browser.names { it.entries.size == 1 }
+        browser.refresh()
+        assertEquals(listOf("c.txt"), browser.names())
+    }
+
+    /** A tree with a folder in it, answering 412 to a move or a copy onto [taken]. */
+    private fun tree(scope: TestScope, taken: String? = null) = controller(scope, floor = "/files/") { request ->
+        when (request.method.value) {
+            "PROPFIND" -> HttpStatusCode.MultiStatus to when (request.url.encodedPath.trimEnd('/')) {
+                "/files/album" -> listing("/files/album/inner" to true, "/files/album/old.txt" to false)
+                else -> listing("/files/album" to true, "/files/a.txt" to false, "/files/b.txt" to false)
+            }
+            "MOVE", "COPY" ->
+                if (request.headers[HttpHeaders.Destination] == taken) HttpStatusCode.PreconditionFailed to "" else HttpStatusCode.Created to ""
+            else -> HttpStatusCode.Created to ""
+        }
+    }
+
+    private fun wrote() = seen.filter { it.method.value in setOf("MKCOL", "MOVE", "COPY") }
+        .map { listOfNotNull(it.method.value, it.url.encodedPath, it.headers[HttpHeaders.Destination]).joinToString(" ") }
+
+    @Test
+    fun aFolderIsMadeWhereSomebodyIs() = runTest {
+        val browser = tree(this)
+        browser.start()
+        browser.enter(browser.settled().entries.first())
+        browser.state.first { !it.busy && it.path == "/files/album" }
+
+        // Asked for first, like everything that changes something.
+        browser.confirmNewFolder("never")
+        browser.ask(Confirmation.NewFolder)
+        browser.confirmNewFolder("a/b")
+        browser.confirmNewFolder(" holiday ")
+        browser.settled()
+
+        assertEquals(listOf("MKCOL /files/album/holiday"), wrote())
+        assertNull(browser.state.value.pending)
+        // What a list kept elsewhere, the search's, asks again by.
+        assertEquals(1, browser.state.value.changes)
+    }
+
+    @Test
+    fun whereToIsAFolderWalkedToAndNotTheOneBeingMoved() = runTest {
+        val browser = tree(this)
+        browser.start()
+        val (album, a) = browser.settled().entries
+        suspend fun place() = browser.state.first { (it.pending as? Confirmation.Place)?.looking == false }.pending as Confirmation.Place
+
+        browser.askWhereTo(listOf(a), copy = false)
+        val here = place()
+        assertEquals("/files/", here.into)
+        assertEquals(listOf("album"), here.folders.map { it.name })
+        // It is already here, so there is nothing to do yet.
+        assertTrue(!here.possible)
+
+        browser.lookInto(album)
+        val inside = browser.state.first { (it.pending as? Confirmation.Place)?.let { p -> !p.looking && p.into == "/files/album/" } == true }
+            .pending as Confirmation.Place
+        assertEquals(listOf("inner"), inside.folders.map { it.name })
+        assertTrue(inside.possible)
+
+        browser.lookInto(null)
+        assertEquals("/files/", place().into)
+        browser.dismiss()
+
+        // A folder is not somewhere to walk while it is the thing being moved.
+        browser.askWhereTo(listOf(album), copy = false)
+        assertEquals(emptyList(), place().folders)
+        browser.dismiss()
+        browser.askWhereTo(listOf(album), copy = true)
+        assertEquals(listOf("album"), place().folders.map { it.name })
+    }
+
+    @Test
+    fun whatIsTickedIsMovedToTheFolderChosenAndATakenNameLandsBesideIt() = runTest {
+        val browser = tree(this, taken = "http://host/files/album/b.txt")
+        browser.start()
+        val (album, a, b) = browser.settled().entries
+        browser.toggle(a)
+        browser.toggle(b)
+
+        browser.askWhereToForSelected(copy = false)
+        browser.state.first { (it.pending as? Confirmation.Place)?.looking == false }
+        browser.lookInto(album)
+        browser.state.first { (it.pending as? Confirmation.Place)?.possible == true }
+        browser.confirmPlace()
+        val state = browser.settled()
+
+        assertEquals(
+            listOf(
+                "MOVE /files/a.txt http://host/files/album/a.txt",
+                "MOVE /files/b.txt http://host/files/album/b.txt",
+                "MOVE /files/b.txt http://host/files/album/b%20%282%29.txt",
+            ),
+            wrote(),
+        )
+        assertNull(state.failure)
+        assertTrue(state.selected.isEmpty())
+        assertTrue(seen.filter { it.method.value == "MOVE" }.all { it.headers[HttpHeaders.Overwrite] == "F" })
+    }
+
+    @Test
+    fun aCopyBesideItselfIsTheSecondOfThatName() = runTest {
+        val browser = tree(this, taken = "http://host/files/a.txt")
+        browser.start()
+        val a = browser.settled().entries[1]
+
+        browser.askWhereTo(listOf(a), copy = true)
+        browser.state.first { (it.pending as? Confirmation.Place)?.possible == true }
+        browser.confirmPlace()
+        browser.settled()
+
+        assertEquals(listOf("COPY /files/a.txt http://host/files/a.txt", "COPY /files/a.txt http://host/files/a%20%282%29.txt"), wrote())
+    }
+
+    @Test
+    fun nothingIsMovedOrMadeInACollectionTheServerGenerates() = runTest {
+        assertTrue(controller(this, answer = listingOf()).writes)
+        assertTrue(controller(this, floor = "/files/", answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/music/", answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/photos/", timeline = true, answer = listingOf()).writes)
+        assertTrue(!controller(this, floor = "/trash/", trash = true, answer = listingOf()).writes)
+    }
+
     @Test
     fun aStratusOpensOnItsFiles() = runTest {
         val browser = controller(this, server = "Stratus/1.2.3", answer = listingOf("/files/photos" to true))
@@ -196,6 +388,33 @@ class BrowserControllerTest {
         assertEquals(listOf("2026-11-09_b.jpg", "2026-11-01_a.jpg"), state.entries.map { it.name })
         assertTrue(state.more)
         assertEquals("/photos/", state.path)
+    }
+
+    @Test
+    fun aTimelineJumpsToAYearWithoutWalkingTheOnesAfterIt() = runTest {
+        val browser = timeline(this)
+        browser.start()
+        assertEquals(listOf(2026, 2025), browser.settled().years)
+        seen.clear()
+
+        browser.jumpTo(2025)
+        val state = browser.settled()
+        assertEquals(2025, state.from)
+        assertEquals(listOf("/photos/2025/03"), state.months.map { it.path })
+        assertTrue(!state.more)
+        assertTrue(seen.none { it.url.encodedPath.startsWith("/photos/2026") })
+
+        // Pulling to refresh stays where somebody jumped to.
+        browser.refresh()
+        assertEquals(listOf("/photos/2025/03"), browser.settled().months.map { it.path })
+
+        // The newest year is the way back to the top, and a year with nothing is not a place.
+        browser.jumpTo(1999)
+        browser.jumpTo(2026)
+        val back = browser.settled()
+        assertNull(back.from)
+        assertEquals(listOf("/photos/2026/11"), back.months.map { it.path })
+        assertTrue(back.more)
     }
 
     @Test
@@ -583,6 +802,52 @@ class BrowserControllerTest {
     }
 
     @Test
+    fun everyFileTickedIsDownloadedAndARefusedOneDoesNotStopTheRest() = runTest {
+        handoff.reads = true
+        val browser = controller(this) { request ->
+            when {
+                request.method.value != "GET" -> HttpStatusCode.MultiStatus to
+                    listing("/files/a.txt" to false, "/files/b.txt" to false, "/files/c.txt" to false, "/files/dir" to true)
+                request.url.encodedPath.endsWith("b.txt") -> HttpStatusCode.NotFound to ""
+                else -> HttpStatusCode.OK to "some bytes"
+            }
+        }
+        browser.start()
+        browser.settled().entries.forEach(browser::toggle)
+
+        browser.saveSelected()
+        val state = browser.settled()
+
+        // The folder has no bytes of its own, and b was gone by then.
+        assertEquals(listOf("a.txt", "c.txt"), handoff.saved)
+        assertEquals(BrowserFailure.Transfer("b.txt"), state.failure)
+        assertTrue(state.selected.isEmpty())
+    }
+
+    @Test
+    fun severalTickedAreSentTogetherAndOneAloneIsSentAsAFileIs() = runTest {
+        val browser = controller(this) { request ->
+            if (request.method.value == "GET") HttpStatusCode.OK to "some bytes"
+            else HttpStatusCode.MultiStatus to listing("/files/a.txt" to false, "/files/b.txt" to false)
+        }
+        browser.start()
+        val (a, b) = browser.settled().entries
+
+        browser.toggle(a)
+        browser.toggle(b)
+        browser.sendSelected()
+        browser.settled()
+        assertEquals(listOf(listOf("a.txt", "b.txt")), handoff.several)
+
+        browser.toggle(a)
+        browser.sendSelected()
+        browser.settled()
+        assertEquals(listOf("a.txt"), handoff.sent)
+        assertEquals(1, handoff.several.size)
+        assertTrue(browser.state.value.selected.isEmpty())
+    }
+
+    @Test
     fun aDownloadOutlivesWalkingAwayAndASecondOne() = runTest {
         val browser = controller(this) { request ->
             if (request.method.value == "GET") HttpStatusCode.OK to "some bytes"
@@ -727,6 +992,18 @@ class BrowserControllerTest {
         val answered = browser.state.first { (it.pending as? Confirmation.Details)?.looking == false }.pending
         assertEquals(Confirmation.Details(photo), answered)
         assertNull(browser.state.value.failure)
+    }
+
+    @Test
+    fun aFilmInTheTimelineIsSharedByWhereItReallyIs() = runTest {
+        val browser = controller(this, answer = listingOf("/videos/2026" to true))
+        val film = DavResource("/videos/2026/10/clip.mp4", isDirectory = false, source = "/files/camera/clip.mp4")
+
+        browser.ask(Confirmation.Share(film))
+        browser.confirmShare(ShareLife.ADay)
+
+        val link = requireNotNull(sheet.links.first { it != null })
+        assertTrue(link.startsWith("http://host/files/camera/clip.mp4?k="), "was $link")
     }
 
     @Test

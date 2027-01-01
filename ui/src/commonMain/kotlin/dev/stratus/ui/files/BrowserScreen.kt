@@ -18,17 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,9 +74,12 @@ import dev.stratus.core.files.Confirmation
 import dev.stratus.core.files.FileKind
 import dev.stratus.core.files.HandUpload
 import dev.stratus.core.files.HandUploadState
+import dev.stratus.core.files.ListingOrder
+import dev.stratus.core.files.SortBy
 import dev.stratus.core.files.TimelineMonth
 import dev.stratus.core.files.isPicture
 import dev.stratus.core.files.kindOf
+import dev.stratus.core.media.hasRowPicture
 import dev.stratus.core.play.MusicController
 import dev.stratus.core.play.VideoController
 import dev.stratus.ui.TilePictures
@@ -158,20 +164,25 @@ fun BrowserScreen(
                     },
                     actions = {
                         if (selecting) {
-                            // The way to a tile's Details, which has no menu of its own.
-                            state.selected.singleOrNull()
-                                ?.let { only -> state.entries.firstOrNull { it.path == only } }
-                                ?.let { only ->
-                                    IconButton(
-                                        onClick = { controller.details(only) },
-                                        modifier = Modifier.semantics { contentDescription = "Details" },
-                                    ) { Symbol(Glyph.DETAILS, Modifier.clearAndSetSemantics {}) }
-                                }
                             IconButton(
                                 onClick = controller::askToDeleteSelected,
                                 modifier = Modifier.semantics { contentDescription = "Delete the selected" },
                             ) { Symbol(Glyph.DELETE, Modifier.clearAndSetSemantics {}) }
+                            // One alone has its whole menu here, which is the only
+                            // one a tile has (stratus-app#332). Several have what
+                            // can be done to files together, so folders alone
+                            // have nothing more (stratus-app#329).
+                            val chosen = state.entries.filter { it.path in state.selected }
+                            if (chosen.size == 1 || controller.writes || chosen.any { !it.isDirectory }) {
+                                SelectionMenu(controller, cast, chosen.singleOrNull(), files = chosen.any { !it.isDirectory })
+                            }
                         } else {
+                            if (controller.writes) {
+                                IconButton(
+                                    onClick = { controller.ask(Confirmation.NewFolder) },
+                                    modifier = Modifier.semantics { contentDescription = "New folder" },
+                                ) { Symbol(Glyph.NEW_FOLDER, Modifier.clearAndSetSemantics {}) }
+                            }
                             if (onUpload != null) {
                                 IconButton(
                                     onClick = onUpload,
@@ -192,7 +203,28 @@ fun BrowserScreen(
                 banner()
                 // A timeline has no folder to say and nowhere to climb to, and
                 // the next month loading shows at the end of the scroll.
-                if (!controller.timeline) Where(state.path, controller.floor, up = { controller.goUp() })
+                if (!controller.timeline) {
+                    var filtering by remember { mutableStateOf(false) }
+                    Where(
+                        state.path, controller.floor, up = { controller.goUp() },
+                        order = state.order, onSort = controller::sortBy, onFilter = { filtering = true },
+                    )
+                    if (filtering || state.filter.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = state.filter,
+                            onValueChange = controller::filter,
+                            singleLine = true,
+                            placeholder = { Text("Part of a name") },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { filtering = false; controller.filter("") },
+                                    modifier = Modifier.semantics { contentDescription = "Stop filtering" },
+                                ) { Symbol(Glyph.CLOSE, Modifier.clearAndSetSemantics {}) }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 if (state.transfers > 0 || state.busy && !pulled && !(controller.timeline && state.months.isNotEmpty())) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -226,7 +258,7 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (controller.timeline && cover != null) {
-                        Timeline(state.months, state.more, controller, cover, videos, state.selected, header)
+                        Timeline(state.months, state.more, controller, cover, videos, state.selected, header, state.years, state.from)
                     } else if (cover != null && tiles(state.path)) {
                         LazyVerticalGrid(
                             GridCells.Adaptive(150.dp),
@@ -261,6 +293,7 @@ fun BrowserScreen(
                                     selected = entry.path in state.selected,
                                     selecting = selecting,
                                     onSelect = if (controller.trash) null else controller::toggle,
+                                    picture = cover,
                                 )
                                 HorizontalDivider()
                             }
@@ -275,13 +308,51 @@ fun BrowserScreen(
         state.viewing?.let { key(it) { PhotoViewer(it, controller) } }
     }
 
-    when (val pending = state.pending) {
+    Pending(state.pending, controller)
+}
+
+/**
+ * Whatever is being asked before it is done. Apart from the screen because a
+ * row's menu asks from the search results too, where nothing drew the
+ * question until the search was left (stratus-app#374).
+ */
+@Composable
+internal fun Pending(pending: Confirmation?, controller: BrowserController) {
+    when (pending) {
         is Confirmation.Delete -> DeleteDialog(pending.target, controller)
         is Confirmation.DeleteSeveral -> DeleteSeveralDialog(pending.targets, controller)
         is Confirmation.Rename -> RenameDialog(pending.target, controller)
         is Confirmation.Share -> ShareDialog(pending.target, controller)
         is Confirmation.Details -> DetailsDialog(pending, controller)
+        is Confirmation.NewFolder -> NewFolderDialog(controller)
+        is Confirmation.Place -> PlaceDialog(pending, controller)
         null -> {}
+    }
+}
+
+/** What else can be done with what is ticked, behind the bar's three dots: [only]'s own menu when it is alone. */
+@Composable
+private fun SelectionMenu(controller: BrowserController, cast: CastController?, only: DavResource?, files: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = "Actions on the selected" },
+        ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (only != null) {
+                Actions(only, controller, cast, onPlay = null, onSelect = null, close = { open = false; controller.clearSelection() })
+            } else {
+                if (files) {
+                    Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
+                    Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+                }
+                if (controller.writes) {
+                    Action(Glyph.MOVE, "Move to…") { open = false; controller.askWhereToForSelected(copy = false) }
+                    Action(Glyph.COPY, "Copy to…") { open = false; controller.askWhereToForSelected(copy = true) }
+                }
+            }
+        }
     }
 }
 
@@ -293,10 +364,18 @@ fun BrowserScreen(
  * climb to, so there is no arrow -- the collections there are the top.
  */
 @Composable
-private fun Where(path: String, floor: String, up: () -> Unit) {
+private fun Where(
+    path: String,
+    floor: String,
+    up: () -> Unit,
+    order: ListingOrder,
+    onSort: (SortBy) -> Unit,
+    onFilter: () -> Unit,
+) {
     val top = path.trimEnd('/') == floor.trimEnd('/')
+    var sorting by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = if (top) 16.dp else 4.dp, end = 16.dp),
+        Modifier.fillMaxWidth().padding(start = if (top) 16.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!top) {
@@ -306,9 +385,31 @@ private fun Where(path: String, floor: String, up: () -> Unit) {
         }
         Text(
             path,
+            Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Here and not in the bar: how a folder is ordered belongs to the
+        // listing, like the path beside it (stratus-app#328).
+        Box {
+            IconButton(
+                onClick = { sorting = true },
+                modifier = Modifier.semantics { contentDescription = "Sort and filter" },
+            ) { Symbol(Glyph.SORT, Modifier.clearAndSetSemantics {}) }
+            DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+                for (by in SortBy.entries) {
+                    // The one in force says which way it runs; choosing it again turns it round.
+                    val mark = when {
+                        order.by != by -> ""
+                        order.descending -> Glyph.DESCENDING
+                        else -> Glyph.ASCENDING
+                    }
+                    Action(mark, "By ${by.name.lowercase()}") { sorting = false; onSort(by) }
+                }
+                HorizontalDivider()
+                Action(Glyph.FILTER, "Filter by name") { sorting = false; onFilter() }
+            }
+        }
     }
 }
 
@@ -327,45 +428,66 @@ private fun Timeline(
     videos: VideoController?,
     selected: Set<String>,
     header: (@Composable () -> Unit)?,
+    years: List<Int>,
+    from: Int?,
 ) {
-    val grid = rememberLazyGridState()
+    // A year jumped to is another scroll, which starts at its top.
+    val grid = remember(from) { LazyGridState() }
     LaunchedEffect(grid, controller) {
         snapshotFlow {
             val layout = grid.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
         }.collect { (last, total) -> if (last >= total - AHEAD) controller.loadMore() }
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize(),
-        state = grid,
-        contentPadding = PaddingValues(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-        months.forEach { month ->
-            item(key = month.path, span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    monthName(month),
-                    Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            items(month.entries, key = { it.path }) { entry ->
-                Tile(
-                    entry, controller, cover,
-                    onPlay = videos?.takeIf { it.canPlay(entry) }?.let { v -> { v.play(entry) } },
-                    selected = entry.path in selected,
-                    selecting = selected.isNotEmpty(),
-                    named = false,
-                )
+    Column(Modifier.fillMaxSize()) {
+        // Above the scroll and not in it, so another year is one tap from
+        // wherever somebody has got to (stratus-app#331).
+        if (years.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(years, key = { it }) { year ->
+                    FilterChip(
+                        selected = year == (from ?: years.first()),
+                        onClick = { controller.jumpTo(year) },
+                        label = { Text(year.toString()) },
+                    )
+                }
             }
         }
-        if (more) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp),
+            Modifier.fillMaxSize(),
+            state = grid,
+            contentPadding = PaddingValues(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+            months.forEach { month ->
+                item(key = month.path, span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        monthName(month),
+                        Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(month.entries, key = { it.path }) { entry ->
+                    Tile(
+                        entry, controller, cover,
+                        onPlay = videos?.takeIf { it.canPlay(entry) }?.let { v -> { v.play(entry) } },
+                        selected = entry.path in selected,
+                        selecting = selected.isNotEmpty(),
+                        named = false,
+                    )
+                }
+            }
+            if (more) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                    }
                 }
             }
         }
@@ -482,15 +604,31 @@ internal fun Entry(
     selecting: Boolean = false,
     /** Ticks or unticks this row; null where rows cannot be selected, such as search results. */
     onSelect: ((DavResource) -> Unit)? = null,
+    /** The picture a Stratus has of a photograph or a recording in its tree (stratus-app#333). */
+    picture: (suspend (DavResource) -> ImageBitmap?)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // Asked only for a row that can have one: every other row would start a
+    // coroutine to be told no.
+    val shown = if (picture != null && hasRowPicture(entry)) {
+        produceState<ImageBitmap?>(TilePictures.peek(entry), entry.path) { value = picture(entry) }.value
+    } else {
+        null
+    }
 
     // The web UI's row: the kind on the left and every action behind one
     // gear on the right. Tapping and holding the row still open the same menu,
     // since the gear is a small target and the row is the whole width.
     ListItem(
         leadingContent = {
-            if (selected) Symbol(Glyph.SELECTED, color = MaterialTheme.colorScheme.primary) else Symbol(markOf(entry))
+            when {
+                selected -> Symbol(Glyph.SELECTED, color = MaterialTheme.colorScheme.primary)
+                shown != null -> Image(
+                    shown, contentDescription = null,
+                    Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop,
+                )
+                else -> Symbol(markOf(entry))
+            }
         },
         colors = ListItemDefaults.colors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else ListItemDefaults.containerColor,
@@ -598,7 +736,12 @@ private fun Actions(
     if (controller.canShare) {
         Action(Glyph.SHARE, "Share a link") { close(); controller.ask(Confirmation.Share(entry)) }
     }
-    Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }
+    if (controller.writes && entry.source == null) {
+        Action(Glyph.MOVE, "Move to…") { close(); controller.askWhereTo(listOf(entry), copy = false) }
+        Action(Glyph.COPY, "Copy to…") { close(); controller.askWhereTo(listOf(entry), copy = true) }
+    }
+    // A generated collection refuses a rename: what it lists is named by the server.
+    if (entry.source == null) Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }
     HorizontalDivider()
     Action(Glyph.DELETE, "Delete", danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
 }

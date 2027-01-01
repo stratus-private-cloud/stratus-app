@@ -159,23 +159,17 @@ fun BrowserScreen(
                     },
                     actions = {
                         if (selecting) {
-                            // The way to a tile's Details, which has no menu of its own.
-                            state.selected.singleOrNull()
-                                ?.let { only -> state.entries.firstOrNull { it.path == only } }
-                                ?.let { only ->
-                                    IconButton(
-                                        onClick = { controller.details(only) },
-                                        modifier = Modifier.semantics { contentDescription = "Details" },
-                                    ) { Symbol(Glyph.DETAILS, Modifier.clearAndSetSemantics {}) }
-                                }
                             IconButton(
                                 onClick = controller::askToDeleteSelected,
                                 modifier = Modifier.semantics { contentDescription = "Delete the selected" },
                             ) { Symbol(Glyph.DELETE, Modifier.clearAndSetSemantics {}) }
-                            // Only files have bytes to hand over, so a selection of
-                            // folders alone has nothing more to offer (stratus-app#329).
-                            if (state.entries.any { it.path in state.selected && !it.isDirectory }) {
-                                SelectionMenu(controller)
+                            // One alone has its whole menu here, which is the only
+                            // one a tile has (stratus-app#332). Several have what
+                            // can be done to files together, so folders alone
+                            // have nothing more (stratus-app#329).
+                            val chosen = state.entries.filter { it.path in state.selected }
+                            if (chosen.size == 1 || chosen.any { !it.isDirectory }) {
+                                SelectionMenu(controller, cast, chosen.singleOrNull())
                             }
                         } else {
                             if (onUpload != null) {
@@ -292,9 +286,9 @@ fun BrowserScreen(
     }
 }
 
-/** What else can be done with everything ticked, behind the bar's three dots. */
+/** What else can be done with what is ticked, behind the bar's three dots: [only]'s own menu when it is alone. */
 @Composable
-private fun SelectionMenu(controller: BrowserController) {
+private fun SelectionMenu(controller: BrowserController, cast: CastController?, only: DavResource?) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(
@@ -302,8 +296,12 @@ private fun SelectionMenu(controller: BrowserController) {
             modifier = Modifier.semantics { contentDescription = "Actions on the selected" },
         ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
-            Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+            if (only != null) {
+                Actions(only, controller, cast, onPlay = null, onSelect = null, close = { open = false; controller.clearSelection() })
+            } else {
+                Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
+                Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+            }
         }
     }
 }
@@ -637,7 +635,8 @@ private fun Actions(
     if (controller.canShare) {
         Action(Glyph.SHARE, "Share a link") { close(); controller.ask(Confirmation.Share(entry)) }
     }
-    Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }
+    // A generated collection refuses a rename: what it lists is named by the server.
+    if (entry.source == null) Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }
     HorizontalDivider()
     Action(Glyph.DELETE, "Delete", danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
 }

@@ -248,6 +248,25 @@ class BrowserTest : E2E() {
         assertEquals(listOf("kept.txt"), Stratus.names("/$unique/"))
     }
 
+    // stratus-app#332: what a tile, which has no menu of its own, is given.
+    @Test
+    fun oneSelectedAloneHasItsWholeMenuInTheBar() {
+        Stratus.folder("/$unique/")
+        Stratus.file("/$unique/notes.txt")
+        signedIn()
+        tap(unique)
+
+        see("notes.txt").performTouchInput { longClick() }
+        see("1 selected")
+        ui.onNodeWithContentDescription("Actions on the selected").performClick()
+        see("Share a link")
+        tap("Details")
+
+        see("$unique/notes.txt")
+        tap("Close")
+        gone("1 selected")
+    }
+
     // stratus-app#329
     @Test
     fun severalAreSelectedAndDownloadedTogether() {

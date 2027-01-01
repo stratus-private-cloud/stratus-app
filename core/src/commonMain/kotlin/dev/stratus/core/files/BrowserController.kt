@@ -647,7 +647,7 @@ class BrowserController(
                     break
                 }
             }
-            mutable.value = mutable.value.copy(selected = emptySet())
+            mutable.value = mutable.value.let { it.copy(selected = emptySet(), changes = it.changes + 1) }
             if (timeline) relist(targets) else reload()
             if (failure != null) mutable.value = mutable.value.copy(failure = failure)
         }
@@ -783,6 +783,8 @@ class BrowserController(
             } catch (e: Exception) {
                 unreachable(e)
             }
+            // Counted either way: several are done in turn, and some may have gone through.
+            mutable.update { it.copy(changes = it.changes + 1) }
             reload()
             if (failure != null) mutable.value = mutable.value.copy(failure = failure)
         }
@@ -794,6 +796,7 @@ class BrowserController(
         running = scope.launch {
             try {
                 work()
+                mutable.update { it.copy(changes = it.changes + 1) }
                 if (timeline) relist(listOf(target)) else refresh()
                 if (viewing != null && mutable.value.failure == null) {
                     mutable.value = mutable.value.copy(viewing = viewing)

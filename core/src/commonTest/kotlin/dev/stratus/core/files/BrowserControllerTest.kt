@@ -239,6 +239,8 @@ class BrowserControllerTest {
 
         assertEquals(listOf("MKCOL /files/album/holiday"), wrote())
         assertNull(browser.state.value.pending)
+        // What a list kept elsewhere, the search's, asks again by.
+        assertEquals(1, browser.state.value.changes)
     }
 
     @Test

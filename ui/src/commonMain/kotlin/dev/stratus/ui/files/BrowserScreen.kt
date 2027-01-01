@@ -308,7 +308,17 @@ fun BrowserScreen(
         state.viewing?.let { key(it) { PhotoViewer(it, controller) } }
     }
 
-    when (val pending = state.pending) {
+    Pending(state.pending, controller)
+}
+
+/**
+ * Whatever is being asked before it is done. Apart from the screen because a
+ * row's menu asks from the search results too, where nothing drew the
+ * question until the search was left (stratus-app#374).
+ */
+@Composable
+internal fun Pending(pending: Confirmation?, controller: BrowserController) {
+    when (pending) {
         is Confirmation.Delete -> DeleteDialog(pending.target, controller)
         is Confirmation.DeleteSeveral -> DeleteSeveralDialog(pending.targets, controller)
         is Confirmation.Rename -> RenameDialog(pending.target, controller)

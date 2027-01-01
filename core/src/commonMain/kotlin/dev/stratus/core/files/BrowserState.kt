@@ -19,6 +19,12 @@ data class BrowserState(
     val months: List<TimelineMonth> = emptyList(),
     /** Whether a timeline has older months it has not loaded yet. */
     val more: Boolean = false,
+    /**
+     * How many times something was changed on the server from here, so that
+     * a list this controller does not keep -- the search's -- knows to ask
+     * again (stratus-app#374).
+     */
+    val changes: Int = 0,
     /** The years a timeline has anything in, newest first, to jump to (stratus-app#331). */
     val years: List<Int> = emptyList(),
     /** The year a timeline was started from, where somebody jumped to one; null is the newest. */

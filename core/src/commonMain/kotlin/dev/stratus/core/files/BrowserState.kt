@@ -19,6 +19,10 @@ data class BrowserState(
     val months: List<TimelineMonth> = emptyList(),
     /** Whether a timeline has older months it has not loaded yet. */
     val more: Boolean = false,
+    /** The years a timeline has anything in, newest first, to jump to (stratus-app#331). */
+    val years: List<Int> = emptyList(),
+    /** The year a timeline was started from, where somebody jumped to one; null is the newest. */
+    val from: Int? = null,
     /** Files picked by hand on their way into this folder, drawn above what is in it (stratus-app#127). */
     val uploads: List<HandUpload> = emptyList(),
     /** Where the last deletion put back from the trash landed, to be said (stratus-app#179). */

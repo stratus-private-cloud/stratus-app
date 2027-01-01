@@ -18,17 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -256,7 +258,7 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (controller.timeline && cover != null) {
-                        Timeline(state.months, state.more, controller, cover, videos, state.selected, header)
+                        Timeline(state.months, state.more, controller, cover, videos, state.selected, header, state.years, state.from)
                     } else if (cover != null && tiles(state.path)) {
                         LazyVerticalGrid(
                             GridCells.Adaptive(150.dp),
@@ -416,45 +418,66 @@ private fun Timeline(
     videos: VideoController?,
     selected: Set<String>,
     header: (@Composable () -> Unit)?,
+    years: List<Int>,
+    from: Int?,
 ) {
-    val grid = rememberLazyGridState()
+    // A year jumped to is another scroll, which starts at its top.
+    val grid = remember(from) { LazyGridState() }
     LaunchedEffect(grid, controller) {
         snapshotFlow {
             val layout = grid.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
         }.collect { (last, total) -> if (last >= total - AHEAD) controller.loadMore() }
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize(),
-        state = grid,
-        contentPadding = PaddingValues(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-        months.forEach { month ->
-            item(key = month.path, span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    monthName(month),
-                    Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            items(month.entries, key = { it.path }) { entry ->
-                Tile(
-                    entry, controller, cover,
-                    onPlay = videos?.takeIf { it.canPlay(entry) }?.let { v -> { v.play(entry) } },
-                    selected = entry.path in selected,
-                    selecting = selected.isNotEmpty(),
-                    named = false,
-                )
+    Column(Modifier.fillMaxSize()) {
+        // Above the scroll and not in it, so another year is one tap from
+        // wherever somebody has got to (stratus-app#331).
+        if (years.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(years, key = { it }) { year ->
+                    FilterChip(
+                        selected = year == (from ?: years.first()),
+                        onClick = { controller.jumpTo(year) },
+                        label = { Text(year.toString()) },
+                    )
+                }
             }
         }
-        if (more) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp),
+            Modifier.fillMaxSize(),
+            state = grid,
+            contentPadding = PaddingValues(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+            months.forEach { month ->
+                item(key = month.path, span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        monthName(month),
+                        Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(month.entries, key = { it.path }) { entry ->
+                    Tile(
+                        entry, controller, cover,
+                        onPlay = videos?.takeIf { it.canPlay(entry) }?.let { v -> { v.play(entry) } },
+                        selected = entry.path in selected,
+                        selecting = selected.isNotEmpty(),
+                        named = false,
+                    )
+                }
+            }
+            if (more) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                    }
                 }
             }
         }

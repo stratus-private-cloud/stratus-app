@@ -540,6 +540,12 @@ Three surfaces, and no more than three:
    The same `PROPFIND` names `duration`, on the same terms, and a film's tile
    draws it in its corner as the web's does.
 
+   **A year is a tap away** (stratus-app#331): the months come strictly in
+   turn, so an old one was a scroll through everything since. The years were
+   already listed to open the timeline; `jumpTo` starts it again with the
+   later ones left out of the queue, and `BrowserState.from` says which, so
+   a refresh stays there. The newest year is the way back.
+
    **And Photos begins with the people** when the server has any
    (stratus-backend#519): `people/` listed once with the gallery, a few faces
    from it as the first full-width item of the scroll -- the named first, each

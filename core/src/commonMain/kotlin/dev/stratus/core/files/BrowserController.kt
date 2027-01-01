@@ -233,11 +233,14 @@ class BrowserController(
         try {
             yearsLeft.clear()
             monthsLeft.clear()
-            yearsLeft.addAll(newestFirst(dav.list(floor)))
+            val years = newestFirst(dav.list(floor))
+            val from = mutable.value.from
+            yearsLeft.addAll(years.filter { from == null || (yearOf(it) ?: from) <= from })
             val loaded = mutableListOf<TimelineMonth>()
             while (loaded.size < maxOf(months, 1)) loaded += nextMonth() ?: break
             mutable.value = mutable.value.copy(
                 months = loaded, entries = loaded.flatMap { it.entries }, more = moreLeft(), busy = false,
+                years = years.mapNotNull(::yearOf),
             )
         } catch (e: CancellationException) {
             throw e
@@ -250,6 +253,23 @@ class BrowserController(
                 busy = false, months = emptyList(), entries = emptyList(), more = false, failure = unreachable(e),
             )
         }
+    }
+
+    /**
+     * Starts the timeline at [year] rather than at the newest (stratus-app#331):
+     * the months come strictly in turn, so 2015 was a scroll through every
+     * month since. The years were already listed to open it, and the ones
+     * after [year] are simply not walked; the newest year is the way back.
+     */
+    fun jumpTo(year: Int) {
+        val now = mutable.value
+        if (!timeline || year !in now.years) return
+        running?.cancel()
+        mutable.value = now.copy(
+            from = year.takeUnless { it == now.years.first() },
+            busy = true, failure = null, months = emptyList(), entries = emptyList(), selected = emptySet(), viewing = null,
+        )
+        running = scope.launch { openTimeline(1) }
     }
 
     /**
@@ -304,6 +324,8 @@ class BrowserController(
     }
 
     private fun moreLeft() = yearsLeft.isNotEmpty() || monthsLeft.isNotEmpty()
+
+    private fun yearOf(path: String) = path.trimEnd('/').substringAfterLast('/').toIntOrNull()
 
     /** A year's or a month's folders, which are numbers, newest first. */
     private fun newestFirst(listing: List<DavResource>) =

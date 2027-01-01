@@ -130,14 +130,15 @@ class AndroidAssetSourceTest {
     @Test
     fun honoursTheBoundOnWhenAPhotographArrived() = runTest {
         val bucket = source.sources().single { it.label == folder }.id
-        val arrived = source.assets(setOf(bucket)).minOf { it.addedAtEpochMs }
+        val all = source.assets(setOf(bucket))
+        val arrived = all.minOf { it.addedAtEpochMs }
 
-        // DATE_ADDED is in seconds and both rows landed in the same one, so a
-        // bound at that second takes both -- which is the honest answer, since
-        // the column cannot tell them apart. What it must not do is take
-        // nothing from a bound before them.
+        // DATE_ADDED is in seconds, so a bound is put a second clear of the
+        // rows on either side. Measured from the first row on both sides it
+        // failed whenever a slow emulator wrote the second one two seconds
+        // after the first.
         assertEquals(2, source.assets(setOf(bucket), arrived - 1_000).size)
-        assertEquals(emptyList(), source.assets(setOf(bucket), arrived + 1_000))
+        assertEquals(emptyList(), source.assets(setOf(bucket), all.maxOf { it.addedAtEpochMs } + 1_000))
     }
 
     @Test

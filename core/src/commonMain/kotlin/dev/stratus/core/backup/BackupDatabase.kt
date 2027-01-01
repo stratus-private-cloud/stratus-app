@@ -60,6 +60,11 @@ class BackupDatabase(
         return BackupMark(connection, io)
     }
 
+    suspend fun digests(): Digests {
+        ready()
+        return Digests(connection, io)
+    }
+
     suspend fun recentFolders(): RecentFolders {
         ready()
         return RecentFolders(connection, io)
@@ -77,7 +82,7 @@ class BackupDatabase(
      * is a pass away from being queued again. So an older file is dropped.
      *
      * The rule from here is the ordinary one: a migration is added, never
-     * edited, and the next number is 11.
+     * edited, and the next number is 12.
      */
     suspend fun migrate() = withContext(io) {
         if (version() < 7) rewrite()
@@ -103,10 +108,19 @@ class BackupDatabase(
             connection.execSQL("CREATE INDEX pending_ticket ON pending (ticket) WHERE ticket IS NOT NULL")
             connection.execSQL("PRAGMA user_version = 10")
         }
+        if (version() < 11) {
+            // What a photograph hashes to, so that Free up space reads each
+            // one once (stratus-app#321).
+            connection.execSQL(
+                "CREATE TABLE digests (local_id TEXT PRIMARY KEY, size INTEGER NOT NULL, " +
+                    "taken_at INTEGER NOT NULL, sha256 TEXT NOT NULL)",
+            )
+            connection.execSQL("PRAGMA user_version = 11")
+        }
     }
 
     private fun rewrite() {
-        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders")) {
+        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests")) {
             connection.execSQL("DROP TABLE IF EXISTS $table")
         }
 

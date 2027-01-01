@@ -23,7 +23,16 @@ data class BrowserState(
     val uploads: List<HandUpload> = emptyList(),
     /** Where the last deletion put back from the trash landed, to be said (stratus-app#179). */
     val restored: String? = null,
+    /** How a folder's rows are ordered, which stays as somebody walks (stratus-app#328). */
+    val order: ListingOrder = ListingOrder(),
+    /** What a name has to contain to be listed, for the folder on screen alone; empty lists everything. */
+    val filter: String = "",
 )
+
+/** What a listing is ordered by. Folders stay first whichever it is, as the web's listing keeps them. */
+enum class SortBy { Name, Size, Date }
+
+data class ListingOrder(val by: SortBy = SortBy.Name, val descending: Boolean = false)
 
 /** One month of a timeline: the collection it was listed from, and its files. */
 data class TimelineMonth(val path: String, val entries: List<DavResource>) {

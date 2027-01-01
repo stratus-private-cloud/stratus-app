@@ -83,7 +83,11 @@ class BrowserController(
      */
     private val listed = LinkedHashMap<String, List<DavResource>>()
 
+    /** The folder on screen as it was listed, which [BrowserState.entries] is an arrangement of. */
+    private var raw = emptyList<DavResource>()
+
     private var running: Job? = null
+    private var arranging: Job? = null
     private var watching: Job? = null
     private var watched: String? = null
 
@@ -134,11 +138,17 @@ class BrowserController(
         running?.cancel()
         // What the viewer kept belongs to where it was looking.
         if (path != mutable.value.path) scope.launch { originals.clear() }
+        val staying = path == mutable.value.path
+        // Drawn at once only in the order it was kept in; any other waits for the listing.
+        val kept = listed[path.trimEnd('/')]?.takeUnless { timeline || mutable.value.order != ListingOrder() }
+        if (kept != null && !staying) raw = kept
         mutable.value = mutable.value.copy(
             path = path, busy = true, failure = null, pending = null, viewing = null, selected = emptySet(),
-            entries = listed[path.trimEnd('/')]?.takeUnless { timeline } ?: mutable.value.entries,
+            entries = kept?.takeUnless { staying } ?: mutable.value.entries,
             // Kept across the refresh after a restore, and dropped on the way anywhere else.
-            restored = mutable.value.restored.takeIf { path == mutable.value.path },
+            restored = mutable.value.restored.takeIf { staying },
+            // A filter is about one folder's names.
+            filter = mutable.value.filter.takeIf { staying }.orEmpty(),
         )
         running = scope.launch { reload() }
         watch(path)
@@ -298,18 +308,64 @@ class BrowserController(
             listed.remove(path.trimEnd('/'))
             listed[path.trimEnd('/')] = entries
             while (listed.size > MOST_LISTED) listed.remove(listed.keys.first())
-            mutable.value = mutable.value.copy(entries = entries, busy = false)
+            raw = entries
+            arrange { it.copy(busy = false) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: DavError) {
             listed.remove(path.trimEnd('/'))
+            raw = emptyList()
             mutable.value = mutable.value.copy(busy = false, entries = emptyList(), failure = BrowserFailure.Listing(e))
         } catch (e: Exception) {
             listed.remove(path.trimEnd('/'))
+            raw = emptyList()
             // Cleared like any failed listing: the path has already moved,
             // and the previous folder's rows under this one's name would be
             // a listing of somewhere else.
             mutable.value = mutable.value.copy(busy = false, entries = emptyList(), failure = unreachable(e))
+        }
+    }
+
+    /**
+     * Orders the folder by [by], or turns it round when it already is: a
+     * name from A, and a size or a date from the largest and the newest,
+     * which is what somebody sorting by either is looking for. Done here over
+     * the listing already in hand, so it works against any server and asks
+     * nothing (stratus-app#328).
+     */
+    fun sortBy(by: SortBy) {
+        val now = mutable.value.order
+        val order = if (now.by == by) now.copy(descending = !now.descending) else ListingOrder(by, descending = by != SortBy.Name)
+        mutable.value = mutable.value.copy(order = order)
+        rearrange()
+    }
+
+    /** Lists only the names with [text] in them, whatever the case. */
+    fun filter(text: String) {
+        mutable.value = mutable.value.copy(filter = text)
+        rearrange()
+    }
+
+    private fun rearrange() {
+        if (timeline) return
+        arranging?.cancel()
+        arranging = scope.launch { arrange() }
+    }
+
+    /**
+     * Publishes [raw] in the order and under the filter asked for, with
+     * [also] applied in the same write. Asked again if either changed while
+     * it was being sorted, which happens off this thread.
+     */
+    private suspend fun arrange(also: (BrowserState) -> BrowserState = { it }) {
+        while (true) {
+            val asked = mutable.value
+            val entries = raw.arranged(asked.order, asked.filter)
+            val now = mutable.value
+            if (now.order == asked.order && now.filter == asked.filter) {
+                mutable.value = also(now.copy(entries = entries))
+                return
+            }
         }
     }
 
@@ -687,6 +743,29 @@ internal suspend fun List<DavResource>.sortedForPeople(): List<DavResource> = wi
     map { it to it.name.lowercase() }
         .sortedWith(compareByDescending<Pair<DavResource, String>> { it.first.isDirectory }.thenBy { it.second })
         .map { it.first }
+}
+
+/**
+ * [this], which is already folders first and by name, in another order or
+ * with fewer in it. Folders stay first, and a folder has neither a size nor,
+ * on most servers, a date worth comparing, so they stay by name among
+ * themselves unless it is the name being turned round.
+ */
+internal suspend fun List<DavResource>.arranged(order: ListingOrder, filter: String): List<DavResource> {
+    if (order == ListingOrder() && filter.isBlank()) return this
+    return withContext(Dispatchers.Default) {
+        val wanted = filter.trim().lowercase()
+        val listed = if (wanted.isEmpty()) this@arranged else filter { wanted in it.name.lowercase() }
+        val (folders, files) = listed.partition { it.isDirectory }
+        val sorted = when (order.by) {
+            SortBy.Name -> files
+            SortBy.Size -> files.sortedBy { it.size ?: 0 }
+            SortBy.Date -> files.sortedBy { it.lastModifiedEpochMs ?: 0 }
+        }
+        val byName = order.by == SortBy.Name
+        (if (byName && order.descending) folders.asReversed() else folders) +
+            (if (order.descending) sorted.asReversed() else sorted)
+    }
 }
 
 // A Stratus's generated collections refuse every write, so a photograph seen

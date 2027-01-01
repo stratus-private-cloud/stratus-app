@@ -353,6 +353,12 @@ where no proxy has rewritten it.
 Signed in at any other address, or against any other server, there is one
 browser and it opens where it was pointed.
 
+A folder is listed folders first and by name, and the button at the end of
+its path orders it by name, size or date instead -- choosing the one in force
+turns it round -- or narrows it to the names with some text in them. Both are
+done on the phone over the listing it already has, so they work against any
+server; the order stays as you walk and the filter is for the one folder.
+
 Holding a row or a tile selects it, and tapping others adds them; the bar
 then deletes the lot, asking once. Each is deleted on its own -- one `DELETE`
 each, so on a Stratus each is a line of its own in the trash -- and one the

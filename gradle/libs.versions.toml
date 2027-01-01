@@ -14,7 +14,7 @@ lifecycleRuntime = "2.10.0"
 # and no platform. Same wall as Compose above; raise both when it appears.
 androidxCore = "1.18.0"
 androidxMediarouter = "1.8.1"
-androidxFragment = "1.9.1"
+androidxFragment = "1.9.2"
 media3 = "1.8.0"
 playServicesCast = "22.3.1"
 androidxTest = "1.7.0"

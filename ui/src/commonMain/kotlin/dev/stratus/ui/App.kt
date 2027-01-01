@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import dev.stratus.core.i18n.t
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.collectAsState
@@ -76,11 +77,21 @@ private sealed interface Screen {
  * cannot climb out of its own collection. Against any other server there is
  * one browser at the root and no bar.
  */
-private enum class Part(val glyph: String, val label: String, val floor: String, val timeline: Boolean = false) {
-    Files(Glyph.FILES, "Files", Sections.FILES),
-    Photos(Glyph.PHOTOS, "Photos", Sections.PHOTOS, timeline = true),
-    Music(Glyph.MUSIC, "Music", Sections.MUSIC),
-    Videos(Glyph.VIDEOS, "Videos", Sections.VIDEOS, timeline = true),
+private enum class Part(val glyph: String, val floor: String, val timeline: Boolean = false) {
+    Files(Glyph.FILES, Sections.FILES),
+    Photos(Glyph.PHOTOS, Sections.PHOTOS, timeline = true),
+    Music(Glyph.MUSIC, Sections.MUSIC),
+    Videos(Glyph.VIDEOS, Sections.VIDEOS, timeline = true),
+    ;
+
+    // Asked for when it is drawn, so it is in the language the phone has then.
+    val label: String
+        get() = when (this) {
+            Files -> t("Files")
+            Photos -> t("Photos")
+            Music -> t("Music")
+            Videos -> t("Videos")
+        }
 }
 
 @Composable
@@ -511,9 +522,9 @@ private fun ResumeDialog(videos: VideoController) {
         AlertDialog(
             onDismissRequest = videos::dismiss,
             title = { Text(film.title) },
-            text = { Text("You left it at ${clockOf(film.positionMs / 1000)}.") },
-            confirmButton = { TextButton(onClick = { videos.resume() }) { Text("Continue") } },
-            dismissButton = { TextButton(onClick = { videos.resume(fromTheStart = true) }) { Text("From the start") } },
+            text = { Text(t("You left it at {0}.", clockOf(film.positionMs / 1000))) },
+            confirmButton = { TextButton(onClick = { videos.resume() }) { Text(t("Continue")) } },
+            dismissButton = { TextButton(onClick = { videos.resume(fromTheStart = true) }) { Text(t("From the start")) } },
         )
     }
 }

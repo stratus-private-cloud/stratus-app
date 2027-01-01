@@ -102,11 +102,27 @@ class SearchController(
     fun submit() {
         val term = mutable.value.term.trim()
         if (term.isEmpty()) return
+        ask(term, keep = false)
+    }
 
+    /**
+     * The search that was last answered, asked once more: a result renamed
+     * or deleted from its menu is a row that is no longer true
+     * (stratus-app#374). What was found stays up until the new answer, and
+     * what is in the box is left alone -- it may be half of another word.
+     */
+    fun again() {
+        ask(mutable.value.ran ?: return, keep = true)
+    }
+
+    private fun ask(term: String, keep: Boolean) {
         running?.cancel()
-        mutable.value = mutable.value.copy(
-            busy = true, failure = null, unreachable = null, found = emptyList(), cut = false,
-        )
+        mutable.value = mutable.value.let {
+            it.copy(
+                busy = true, failure = null, unreachable = null,
+                found = if (keep) it.found else emptyList(), cut = keep && it.cut,
+            )
+        }
         val under = mutable.value.lookingIn
         running = scope.launch {
             try {

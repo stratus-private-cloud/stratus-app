@@ -746,7 +746,11 @@ Three surfaces, and no more than three:
    `Entry` is internal rather than private: a file found is the same file, and
    a second kind of row would be a second set of things it can do. A folder
    found leaves the search and opens in the browser, because what somebody
-   wants from a folder is to be in it.
+   wants from a folder is to be in it. **And its questions are drawn here
+   too** (stratus-app#374): `Pending` is the browser's dialogs as a piece,
+   since a rename asked from a result used to appear once the search was
+   left. `BrowserState.changes` counts what was changed, and the search asks
+   its last answer `again` on it.
 
    **And the folder somebody is standing in is a scope of its own**
    (stratus-app#146). Two chips under the box, the folder first and the whole

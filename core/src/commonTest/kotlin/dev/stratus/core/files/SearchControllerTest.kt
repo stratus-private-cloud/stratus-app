@@ -45,6 +45,27 @@ class SearchControllerTest {
     }
 
     @Test
+    fun theLastAnswerIsAskedForAgainWithWhatWasFoundStillUp() = runTest {
+        val search = controller(this)
+        // Nothing has been answered, so there is nothing to ask again.
+        search.again()
+        assertTrue(sent.isEmpty())
+
+        search.typed("lisbon")
+        search.submit()
+        search.searched()
+        // Half of another word in the box is not what is asked again.
+        search.typed("por")
+        search.again()
+
+        assertEquals(1, search.state.value.found.size, "the rows stay up while it is asked")
+        search.state.first { !it.busy }
+        assertEquals(2, sent.size)
+        assertEquals("lisbon", search.state.value.ran)
+        assertEquals("por", search.state.value.term)
+    }
+
+    @Test
     fun whetherTheServerCanSearchIsAStateAndNotAFailure() = runTest {
         // The ordinary answer for a WebDAV server that is not a Stratus, and
         // a screen that called it an error would be calling the normal case

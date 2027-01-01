@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -102,6 +104,13 @@ fun SearchScreen(
             }
         }
         browsing.viewing?.let { PhotoViewer(it, browser) }
+    }
+    Pending(browsing.pending, browser)
+
+    // A result renamed, moved or deleted from its menu is a row that is no longer true.
+    val before = remember(browser) { browser.state.value.changes }
+    LaunchedEffect(browsing.changes) {
+        if (browsing.changes != before) search.again()
     }
 }
 

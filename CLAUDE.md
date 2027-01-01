@@ -348,7 +348,10 @@ offers nothing. A Live Photo and whatever is still queued are left alone.
 The hash is `fastSha256`, fed a piece at a time: the platform's
 `MessageDigest` on Android, which runs on the CPU's SHA instructions and was
 eight times the speed of the one-file `Sha256` the pins use, measured on the
-JVM; iOS, which frees nothing yet, gets that one. Android moves what was proved to the system's trash with
+JVM; iOS, which frees nothing yet, gets that one. **What a photograph
+hashes to is remembered** (stratus-app#321), in `digests`, by its id with its
+size and moment, so the second visit reads nothing it read on the first; the
+server's half is never remembered. Android moves what was proved to the system's trash with
 `createTrashRequest`, which asks first and keeps it thirty days; iOS has no
 half yet, since a deletion nobody can test on a device is the last thing to
 ship unproved.

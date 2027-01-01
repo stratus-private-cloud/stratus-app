@@ -430,7 +430,7 @@ class Backup(
         val queued = database.pending().all(Origin.Library).map { it.localId }.toSet()
         // Hashing a camera roll is minutes of CPU, and the caller is a screen.
         return withContext(Dispatchers.Default) {
-            FreeUpSpace(assets, RemoteLayout(instance.backupRoot), connection.dav)
+            FreeUpSpace(assets, RemoteLayout(instance.backupRoot), connection.dav, database.digests())
                 .find(instance.sources, queued, checked)
         }
     }

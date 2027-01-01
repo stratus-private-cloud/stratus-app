@@ -20,6 +20,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.stratus.core.appContainer
+import dev.stratus.core.i18n.t
 import java.util.concurrent.TimeUnit
 
 /**
@@ -67,7 +68,7 @@ class BackupWorker(
                 if (foreground && step is QueueStep.Uploaded) {
                     // A document somebody picked is not their backup, and the
                     // notification says which (stratus-app#258).
-                    val title = if (step.byHand) "Uploading" else "Backing up"
+                    val title = if (step.byHand) t("Uploading") else t("Backing up")
                     setForegroundAsync(notify(step.path.substringAfterLast('/'), title))
                 }
             },
@@ -115,13 +116,13 @@ class BackupWorker(
      * on modern Android if it is missing -- can be built by a test without
      * running a backup.
      */
-    override suspend fun getForegroundInfo(): ForegroundInfo = notify("Looking for new photographs")
+    override suspend fun getForegroundInfo(): ForegroundInfo = notify(t("Looking for new photographs"))
 
-    private fun notify(detail: String, title: String = "Backing up"): ForegroundInfo {
+    private fun notify(detail: String, title: String = t("Backing up")): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Backup", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL, t("Backup"), NotificationManager.IMPORTANCE_LOW),
             )
         }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)

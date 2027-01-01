@@ -34,6 +34,7 @@ import dev.stratus.core.cast.clockOf
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.Confirmation
+import dev.stratus.core.i18n.t
 import dev.stratus.core.share.ShareLife
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
@@ -46,10 +47,10 @@ import dev.stratus.ui.wallClock
 internal fun DeleteDialog(target: DavResource, controller: BrowserController) {
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("Delete ${target.name}?") },
-        text = { Text(if (controller.trash) "It is destroyed now and cannot be restored." else WHERE_DELETED_GOES) },
-        confirmButton = { TextButton(onClick = controller::confirmDelete) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        title = { Text(t("Delete {0}?", target.name)) },
+        text = { Text(if (controller.trash) t("It is destroyed now and cannot be restored.") else t(WHERE_DELETED_GOES)) },
+        confirmButton = { TextButton(onClick = controller::confirmDelete) { Text(t("Delete")) } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
@@ -57,31 +58,30 @@ internal fun DeleteDialog(target: DavResource, controller: BrowserController) {
 internal fun DeleteSeveralDialog(targets: List<DavResource>, controller: BrowserController) {
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("Delete ${targets.size} items?") },
-        text = { Text(WHERE_DELETED_GOES) },
-        confirmButton = { TextButton(onClick = controller::confirmDeleteSeveral) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        title = { Text(t("Delete {0} items?", targets.size)) },
+        text = { Text(t(WHERE_DELETED_GOES)) },
+        confirmButton = { TextButton(onClick = controller::confirmDeleteSeveral) { Text(t("Delete")) } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
 // What deleting means depends on the server, and the app only knows a Stratus
 // by its sections, so it says both rather than guessing.
-private const val WHERE_DELETED_GOES =
-    "On a Stratus this goes to the trash. On other servers it cannot be undone."
+private const val WHERE_DELETED_GOES = "On a Stratus this goes to the trash. On other servers it cannot be undone."
 
 @Composable
 internal fun RenameDialog(target: DavResource, controller: BrowserController) {
     var name by remember(target.path) { mutableStateOf(target.name) }
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("Rename") },
+        title = { Text(t("Rename")) },
         text = {
             OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true)
         },
         confirmButton = {
-            TextButton(onClick = { controller.confirmRename(name) }) { Text("Rename") }
+            TextButton(onClick = { controller.confirmRename(name) }) { Text(t("Rename")) }
         },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
@@ -90,14 +90,14 @@ internal fun NewFolderDialog(controller: BrowserController) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("New folder") },
+        title = { Text(t("New folder")) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Its name") })
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(t("Its name")) })
         },
         confirmButton = {
-            TextButton(onClick = { controller.confirmNewFolder(name) }) { Text("Create") }
+            TextButton(onClick = { controller.confirmNewFolder(name) }) { Text(t("Create")) }
         },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
@@ -107,20 +107,26 @@ internal fun NewFolderDialog(controller: BrowserController) {
  */
 @Composable
 internal fun PlaceDialog(place: Confirmation.Place, controller: BrowserController) {
-    val verb = if (place.copy) "Copy" else "Move"
-    val what = place.targets.singleOrNull()?.name ?: "${place.targets.size} items"
+    // Whole sentences, four of them: a verb and a noun glued together is English's grammar.
+    val one = place.targets.singleOrNull()?.name
+    val title = when {
+        place.copy && one != null -> t("Copy {0} to", one)
+        place.copy -> t("Copy {0} items to", place.targets.size)
+        one != null -> t("Move {0} to", one)
+        else -> t("Move {0} items to", place.targets.size)
+    }
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("$verb $what to") },
+        title = { Text(title) },
         text = {
             Column {
                 Text(place.into, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (place.looking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                if (place.failed) Text("This folder could not be listed.", Modifier.padding(top = 8.dp))
+                if (place.failed) Text(t("This folder could not be listed."), Modifier.padding(top = 8.dp))
                 // A dialog does not scroll by itself, and a tree's top folder can hold hundreds.
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     if (place.into.trimEnd('/') != controller.floor.trimEnd('/')) {
-                        Folder(Glyph.BACK, "The folder above") { controller.lookInto(null) }
+                        Folder(Glyph.BACK, t("The folder above")) { controller.lookInto(null) }
                     }
                     for (folder in place.folders) {
                         Folder(Glyph.FOLDER, folder.name) { controller.lookInto(folder) }
@@ -129,9 +135,9 @@ internal fun PlaceDialog(place: Confirmation.Place, controller: BrowserControlle
             }
         },
         confirmButton = {
-            TextButton(onClick = controller::confirmPlace, enabled = place.possible) { Text("$verb here") }
+            TextButton(onClick = controller::confirmPlace, enabled = place.possible) { Text(if (place.copy) t("Copy here") else t("Move here")) }
         },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
@@ -156,16 +162,16 @@ internal fun DetailsDialog(details: Confirmation.Details, controller: BrowserCon
     val target = details.target
     val info = details.info
     val facts = buildList {
-        add("Taken" to info?.taken?.let(::wallClock))
-        add("Dimensions" to info?.let { i -> i.width?.let { w -> i.height?.let { h -> "$w × $h" } } })
-        add("Duration" to info?.durationMs?.let { clockOf(it / 1000) })
-        add("Camera" to info?.camera)
-        add("Type" to (if (target.isDirectory) "Folder" else target.contentType))
-        target.size?.takeIf { !target.isDirectory }?.let { add("Size" to "${size(it)} ($it bytes)") }
-        add("Modified" to target.lastModifiedEpochMs?.let(::dateTime))
+        add(t("Taken") to info?.taken?.let(::wallClock))
+        add(t("Dimensions") to info?.let { i -> i.width?.let { w -> i.height?.let { h -> "$w × $h" } } })
+        add(t("Duration") to info?.durationMs?.let { clockOf(it / 1000) })
+        add(t("Camera") to info?.camera)
+        add(t("Type") to (if (target.isDirectory) t("Folder") else target.contentType))
+        target.size?.takeIf { !target.isDirectory }?.let { add(t("Size") to t("{0} ({1} bytes)", size(it), it)) }
+        add(t("Modified") to target.lastModifiedEpochMs?.let(::dateTime))
         add("ETag" to target.etag)
-        add("Path" to target.path)
-        add("Stored at" to target.source)
+        add(t("Path") to target.path)
+        add(t("Stored at") to target.source)
     }.mapNotNull { (label, value) -> value?.takeIf { it.isNotBlank() }?.let { label to it } }
     val latitude = info?.latitude
     val longitude = info?.longitude
@@ -183,9 +189,9 @@ internal fun DetailsDialog(details: Confirmation.Details, controller: BrowserCon
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((label, value) in facts) Fact(label, value)
-                        info?.place?.let { Fact("Place", it) }
+                        info?.place?.let { Fact(t("Place"), it) }
                         if (latitude != null && longitude != null) {
-                            Fact("Location", "${coordinate(latitude)}, ${coordinate(longitude)}")
+                            Fact(t("Location"), "${coordinate(latitude)}, ${coordinate(longitude)}")
                         }
                     }
                 }
@@ -193,11 +199,11 @@ internal fun DetailsDialog(details: Confirmation.Details, controller: BrowserCon
                     TextButton(
                         // No maps app is a phone that cannot open it, not a crash.
                         onClick = { runCatching { uris.openUri(mapUri(latitude, longitude)) } },
-                    ) { Text("Open in maps") }
+                    ) { Text(t("Open in maps")) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = controller::dismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = controller::dismiss) { Text(t("Close")) } },
     )
 }
 
@@ -227,13 +233,20 @@ private fun coordinate(degrees: Double): String {
 internal fun ShareDialog(target: DavResource, controller: BrowserController) {
     AlertDialog(
         onDismissRequest = controller::dismiss,
-        title = { Text("Share \"${target.name}\"") },
+        title = { Text(t("Share \"{0}\"", target.name)) },
         text = {
             Text(
-                "Anyone with the link can open it, without signing in" +
-                    (if (target.isDirectory) ", and everything inside it" else "") + ".\n\n" +
-                    "There is no list of what you have shared and no way to withdraw one link: " +
-                    "changing your password withdraws them all. Renaming this breaks its link.",
+                (
+                    if (target.isDirectory) {
+                        t("Anyone with the link can open it, without signing in, and everything inside it.")
+                    } else {
+                        t("Anyone with the link can open it, without signing in.")
+                    }
+                    ) + "\n\n" +
+                    t(
+                        "There is no list of what you have shared and no way to withdraw one link: " +
+                            "changing your password withdraws them all. Renaming this breaks its link.",
+                    ),
             )
         },
         confirmButton = {
@@ -243,13 +256,13 @@ internal fun ShareDialog(target: DavResource, controller: BrowserController) {
                 }
             }
         },
-        dismissButton = { TextButton(onClick = controller::dismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = controller::dismiss) { Text(t("Cancel")) } },
     )
 }
 
 private fun label(life: ShareLife) = when (life) {
-    ShareLife.ADay -> "For a day"
-    ShareLife.AWeek -> "For a week"
-    ShareLife.AMonth -> "For a month"
-    ShareLife.Forever -> "Until I change my password"
+    ShareLife.ADay -> t("For a day")
+    ShareLife.AWeek -> t("For a week")
+    ShareLife.AMonth -> t("For a month")
+    ShareLife.Forever -> t("Until I change my password")
 }

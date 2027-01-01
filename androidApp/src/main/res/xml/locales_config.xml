@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages the app speaks, so that the system's settings offer them
+     for this app alone (Android 13). One per catalogue in
+     dev.stratus.core.i18n, and English. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="es" />
+</locale-config>

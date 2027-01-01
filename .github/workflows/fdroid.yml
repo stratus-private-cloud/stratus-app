@@ -26,7 +26,7 @@ jobs:
       - name: Build the recipe as F-Droid's buildserver does
         run: scripts/fdroid-build.sh
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: fdroid-apk
           path: fdroid-out/*.apk

@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.stratus.core.i18n.t
 import dev.stratus.core.signin.PlaintextReason
 import dev.stratus.core.signin.Question
 import dev.stratus.core.signin.SignInForm
@@ -63,16 +64,18 @@ fun SignInScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (initial != null) "Edit server" else "Sign in to your server")
+        Text(if (initial != null) t("Edit server") else t("Sign in to your server"))
         if (initial == null) {
             Text(
-                "Stratus backs up to a WebDAV server you run: a Stratus server, " +
-                    "Nextcloud or any other. Type its address, user name and password.",
+                t(
+                    "Stratus backs up to a WebDAV server you run: a Stratus server, " +
+                        "Nextcloud or any other. Type its address, user name and password.",
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { uris.openUri(PROJECT) }, enabled = !busy) { Text("About Stratus") }
+                TextButton(onClick = { uris.openUri(PROJECT) }, enabled = !busy) { Text(t("About Stratus")) }
                 // Somebody with no server yet, and a store reviewer, can see the
                 // app work before deciding anything. It holds nothing of theirs.
                 TextButton(
@@ -82,14 +85,14 @@ fun SignInScreen(
                         password = DEMO_PASSWORD
                     },
                     enabled = !busy,
-                ) { Text("Try the demo") }
+                ) { Text(t("Try the demo")) }
             }
         }
 
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            label = { Text("Server address") },
+            label = { Text(t("Server address")) },
             // Whatever their browser shows them is a good enough answer.
             placeholder = { Text("stratus.example.com") },
             singleLine = true,
@@ -99,7 +102,7 @@ fun SignInScreen(
         OutlinedTextField(
             value = username,
             onValueChange = { username = it },
-            label = { Text("Username") },
+            label = { Text(t("Username")) },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
@@ -107,11 +110,11 @@ fun SignInScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text(t("Password")) },
             visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 TextButton(onClick = { shown = !shown }, enabled = !busy) {
-                    Text(if (shown) "Hide" else "Show")
+                    Text(if (shown) t("Hide") else t("Show"))
                 }
             },
             singleLine = true,
@@ -124,16 +127,16 @@ fun SignInScreen(
                 onClick = { onSubmit(SignInForm(address, username, password)) },
                 enabled = !busy && address.isNotBlank() && username.isNotBlank(),
             ) {
-                Text(if (initial != null) "Save" else "Sign in")
+                Text(if (initial != null) t("Save") else t("Sign in"))
             }
-            if (onBack != null) TextButton(onClick = onBack, enabled = !busy) { Text("Cancel") }
+            if (onBack != null) TextButton(onClick = onBack, enabled = !busy) { Text(t("Cancel")) }
         }
 
         if (busy) CircularProgressIndicator()
         if (state is SignInState.Failed) Text(explain(state.reason))
         if (initial == null && address == DEMO_ADDRESS) {
             Text(
-                "The demo is open to anyone and emptied every hour. Do not back up anything of yours to it.",
+                t("The demo is open to anyone and emptied every hour. Do not back up anything of yours to it."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -144,13 +147,13 @@ fun SignInScreen(
         when (val question = state.question) {
             is Question.AcceptPlaintext -> AlertDialog(
                 onDismissRequest = { onAnswer(question, false) },
-                title = { Text("This connection is not encrypted") },
+                title = { Text(t("This connection is not encrypted")) },
                 text = { Text(plaintextWarning(question)) },
                 confirmButton = {
-                    TextButton(onClick = { onAnswer(question, true) }) { Text("Send anyway") }
+                    TextButton(onClick = { onAnswer(question, true) }) { Text(t("Send anyway")) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { onAnswer(question, false) }) { Text("Cancel") }
+                    TextButton(onClick = { onAnswer(question, false) }) { Text(t("Cancel")) }
                 },
             )
 
@@ -159,13 +162,13 @@ fun SignInScreen(
             // server prints, and a paragraph of reassurance would only crowd it.
             is Question.AcceptCertificate -> AlertDialog(
                 onDismissRequest = { onAnswer(question, false) },
-                title = { Text("Nothing vouches for this certificate") },
+                title = { Text(t("Nothing vouches for this certificate")) },
                 text = { Text(certificateWarning(question)) },
                 confirmButton = {
-                    TextButton(onClick = { onAnswer(question, true) }) { Text("It matches") }
+                    TextButton(onClick = { onAnswer(question, true) }) { Text(t("It matches")) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { onAnswer(question, false) }) { Text("Cancel") }
+                    TextButton(onClick = { onAnswer(question, false) }) { Text(t("Cancel")) }
                 },
             )
         }
@@ -181,17 +184,23 @@ private const val DEMO_USERNAME = "demo"
 private const val DEMO_PASSWORD = "stratus-private-cloud"
 
 private fun certificateWarning(question: Question.AcceptCertificate): String =
-    "${question.hostPort} presented a certificate no authority on this device " +
-        "vouches for, which is normal for a server you run yourself and is also what " +
-        "somebody intercepting the connection would look like.\n\n" +
-        "Accept it only if this matches what your server prints:\n\n${question.fingerprint}"
+    t(
+        "{0} presented a certificate no authority on this device " +
+            "vouches for, which is normal for a server you run yourself and is also what " +
+            "somebody intercepting the connection would look like.\n\n" +
+            "Accept it only if this matches what your server prints:\n\n{1}",
+        question.hostPort, question.fingerprint,
+    )
 
 private fun plaintextWarning(question: Question.AcceptPlaintext): String {
     val lead = when (question.reason) {
-        PlaintextReason.Typed -> "You asked for an http address."
-        PlaintextReason.HttpsUnreachable -> "${question.host} does not answer over https."
+        PlaintextReason.Typed -> t("You asked for an http address.")
+        PlaintextReason.HttpsUnreachable -> t("{0} does not answer over https.", question.host)
     }
-    return "$lead Your password would be sent in clear text, readable by anyone " +
-        "between this phone and the server. On your own network that may be fine. " +
-        "You will only be asked this once for ${question.host}."
+    return t(
+        "{0} Your password would be sent in clear text, readable by anyone " +
+            "between this phone and the server. On your own network that may be fine. " +
+            "You will only be asked this once for {1}.",
+        lead, question.host,
+    )
 }

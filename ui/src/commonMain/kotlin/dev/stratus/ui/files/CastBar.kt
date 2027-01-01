@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.stratus.core.cast.CastController
 import dev.stratus.core.cast.CastDevice
 import dev.stratus.core.cast.CastState
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
 import dev.stratus.ui.decodePicture
@@ -46,65 +47,67 @@ internal fun CastBar(cast: CastController) {
         // warned about for nothing.
         is CastState.CertificateIsOnlyTrustedHere -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("A television cannot check this certificate") },
+            title = { Text(t("A television cannot check this certificate")) },
             text = {
                 Text(
-                    "You accepted this server's certificate on this phone, and nothing else " +
+                    t("You accepted this server's certificate on this phone, and nothing else " +
                         "vouches for it. A television has nobody to ask, so it will most likely " +
                         "fetch nothing and sit there.\n\n" +
                         "What fixes it: a certificate from a real authority — Let's Encrypt is " +
-                        "free — or reaching the server over plain http on your own network.",
+                        "free — or reaching the server over plain http on your own network."),
                 )
             },
-            confirmButton = { TextButton(onClick = cast::goOnAnyway) { Text("Cast anyway") } },
-            dismissButton = { TextButton(onClick = cast::stop) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = cast::goOnAnyway) { Text(t("Cast anyway")) } },
+            dismissButton = { TextButton(onClick = cast::stop) { Text(t("Cancel")) } },
         )
 
         CastState.TheServerDoesNotDoLinks -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("This server cannot hand a link to a television") },
+            title = { Text(t("This server cannot hand a link to a television")) },
             text = {
                 Text(
-                    "A Chromecast fetches the file itself and cannot sign in, so it needs a link " +
-                        "that carries its own permission. Stratus makes those; this server does not.",
+                    t("A Chromecast fetches the file itself and cannot sign in, so it needs a link " +
+                        "that carries its own permission. Stratus makes those; this server does not."),
                 )
             },
-            confirmButton = { TextButton(onClick = cast::stop) { Text("Close") } },
+            confirmButton = { TextButton(onClick = cast::stop) { Text(t("Close")) } },
         )
 
         is CastState.ScreenCannotPlay -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("${here.device.name} cannot play this") },
+            title = { Text(t("{0} cannot play this", here.device.name)) },
             text = {
                 Text(
-                    "It lists what it plays, and none of it is what there is to send: " +
-                        here.offered.joinToString(" or ") + ".",
+                    t(
+                        "It lists what it plays, and none of it is what there is to send: {0}.",
+                        here.offered.joinToString(t(" or ")),
+                    ),
                 )
             },
-            confirmButton = { TextButton(onClick = cast::stop) { Text("Close") } },
+            confirmButton = { TextButton(onClick = cast::stop) { Text(t("Close")) } },
         )
 
         is CastState.ScreenFailed -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("${here.device.name} did not play it") },
+            title = { Text(t("{0} did not play it", here.device.name)) },
             text = { Text(here.reason) },
-            confirmButton = { TextButton(onClick = cast::stop) { Text("Close") } },
+            confirmButton = { TextButton(onClick = cast::stop) { Text(t("Close")) } },
         )
 
         CastState.TheServerDidNotAnswer -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("The server did not answer") },
-            text = { Text("It may be restarting or out of reach. Try again in a moment.") },
-            confirmButton = { TextButton(onClick = cast::stop) { Text("Close") } },
+            title = { Text(t("The server did not answer")) },
+            text = { Text(t("It may be restarting or out of reach. Try again in a moment.")) },
+            confirmButton = { TextButton(onClick = cast::stop) { Text(t("Close")) } },
         )
 
         is CastState.Choosing -> AlertDialog(
             onDismissRequest = cast::stop,
-            title = { Text("Cast \"${here.item.title}\"") },
+            title = { Text(t("Cast \"{0}\"", here.item.title)) },
             text = {
                 Column {
                     if (devices.isEmpty()) {
-                        Text("Looking for screens on this network…")
+                        Text(t("Looking for screens on this network…"))
                     } else {
                         for (device in devices) {
                             TextButton(onClick = { cast.playOn(device) }) { ScreenName(cast, device) }
@@ -113,7 +116,7 @@ internal fun CastBar(cast: CastController) {
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = cast::stop) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cast::stop) { Text(t("Cancel")) } },
         )
     }
 }

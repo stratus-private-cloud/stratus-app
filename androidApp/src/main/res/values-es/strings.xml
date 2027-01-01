@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Tu copia de seguridad, y una foto de este día en un año anterior</string>
+    <string name="dream_label">Fotos de Stratus</string>
+    <string name="tile_label">Copia de seguridad de Stratus</string>
+</resources>

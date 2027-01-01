@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.stratus.core.appContainer
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.i18n.t
 import dev.stratus.core.media.Thumbnail
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -82,7 +83,7 @@ class StratusDream : DreamService() {
         val container = appContainer(applicationContext)
         val slides = runCatching { container.slideshow(System.currentTimeMillis()) }.getOrNull()
         if (slides.isNullOrEmpty()) {
-            caption.text = "Stratus: no photographs to show. The screen saver needs a Stratus server with photographs on it."
+            caption.text = t("Stratus: no photographs to show. The screen saver needs a Stratus server with photographs on it.")
             return
         }
         var next = 0

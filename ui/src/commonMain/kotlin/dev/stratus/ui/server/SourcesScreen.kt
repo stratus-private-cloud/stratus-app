@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.backup.MediaAccess
 import dev.stratus.core.backup.MediaSource
+import dev.stratus.core.i18n.plural
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.Footnote
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
@@ -54,9 +56,9 @@ fun SourcesScreen(
     var picked by remember { mutableStateOf(chosen) }
 
     Page(
-        "Folders",
+        t("Folders"),
         onBack = onClose,
-        actions = { TextButton(onClick = { onSave(picked) }) { Text("Save") } },
+        actions = { TextButton(onClick = { onSave(picked) }) { Text(t("Save")) } },
         scroll = false,
     ) {
         // An if and not an early return, which is what this was until it
@@ -72,15 +74,15 @@ fun SourcesScreen(
             // will not show them look identical, and only one of them is
             // something somebody can fix.
             Text(
-                "Stratus cannot read your photographs on this device yet, so " +
+                t("Stratus cannot read your photographs on this device yet, so " +
                     "there are no folders to choose from. On iOS the photo library " +
                     "is not wired up at all; on Android this means the permission " +
-                    "has not been given.",
+                    "has not been given."),
                 Modifier.padding(16.dp),
             )
             if (onRequestAccess != null) {
                 TextButton(onClick = onRequestAccess, Modifier.padding(horizontal = 8.dp)) {
-                    Text("Allow access to photos")
+                    Text(t("Allow access to photos"))
                 }
             }
         } else {
@@ -88,14 +90,14 @@ fun SourcesScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = { picked = available.mapTo(mutableSetOf()) { it.id } }) { Text("Every folder") }
-                TextButton(onClick = { picked = emptySet() }) { Text("None") }
+                TextButton(onClick = { picked = available.mapTo(mutableSetOf()) { it.id } }) { Text(t("Every folder")) }
+                TextButton(onClick = { picked = emptySet() }) { Text(t("None")) }
             }
             Footnote(
                 if (picked.isEmpty()) {
-                    "Nothing is backed up. Tick a folder to start."
+                    t("Nothing is backed up. Tick a folder to start.")
                 } else {
-                    "${picked.size} of ${available.size} folders are backed up."
+                    t("{0} of {1} folders are backed up.", picked.size, available.size)
                 },
             )
 
@@ -105,7 +107,7 @@ fun SourcesScreen(
                     ListItem(
                         leadingContent = { Symbol(Glyph.FOLDERS) },
                         headlineContent = { Text(source.label) },
-                        supportingContent = { Text("${source.count} photographs") },
+                        supportingContent = { Text(plural(source.count, "{0} photograph", "{0} photographs")) },
                         trailingContent = { Checkbox(checked = ticked, onCheckedChange = null) },
                         modifier = Modifier.toggleable(value = ticked) { on ->
                             picked = if (on) picked + source.id else picked - source.id

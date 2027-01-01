@@ -48,7 +48,7 @@ jobs:
           cp "$(scripts/changelog.sh)" notes.txt
           cat notes.txt
 
-      - uses: docker/setup-buildx-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
 
       - uses: actions/cache@v6.1.0
         with:
@@ -78,7 +78,7 @@ jobs:
           keytool -printcert -jarfile "$aab" | grep -q "CN=Stratus upload"
           cp "$aab" "stratus-$STRATUS_VERSION.aab"
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: stratus-${{ env.STRATUS_VERSION }}-aab
           path: stratus-${{ env.STRATUS_VERSION }}.aab

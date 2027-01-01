@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dev.stratus.core.appContainer
+import dev.stratus.core.i18n.t
 import dev.stratus.core.media.Thumbnail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.MainScope
@@ -107,7 +108,7 @@ class PlaybackService : MediaLibraryService() {
                 ?: return@later LibraryResult.ofError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED)
             // Said rather than answered with an empty list, which a car draws as a library with no music in it.
             if (!library.plays) {
-                return@later LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, NOT_A_STRATUS))
+                return@later LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, t(NOT_A_STRATUS)))
             }
             val rows = library.children(parentId).drop(page * pageSize).take(pageSize)
             val thumbnails = appContainer(this@PlaybackService).thumbnails

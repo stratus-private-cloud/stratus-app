@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +80,7 @@ import dev.stratus.core.files.SortBy
 import dev.stratus.core.files.TimelineMonth
 import dev.stratus.core.files.isPicture
 import dev.stratus.core.files.kindOf
+import dev.stratus.core.i18n.t
 import dev.stratus.core.media.hasRowPicture
 import dev.stratus.core.play.MusicController
 import dev.stratus.core.play.VideoController
@@ -145,7 +147,7 @@ fun BrowserScreen(
                         if (selecting) {
                             IconButton(
                                 onClick = { controller.clearSelection() },
-                                modifier = Modifier.semantics { contentDescription = "Clear the selection" },
+                                modifier = Modifier.semantics { contentDescription = t("Clear the selection") },
                             ) { Symbol(Glyph.CLOSE, Modifier.clearAndSetSemantics {}) }
                         } else if (onClose != null) {
                             IconButton(onClick = onClose) { Symbol(Glyph.BACK) }
@@ -153,7 +155,7 @@ fun BrowserScreen(
                     },
                     title = {
                         if (selecting) {
-                            Text("${state.selected.size} selected")
+                            Text(t("{0} selected", state.selected.size))
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(StratusMark, contentDescription = null, Modifier.size(22.dp))
@@ -166,7 +168,7 @@ fun BrowserScreen(
                         if (selecting) {
                             IconButton(
                                 onClick = controller::askToDeleteSelected,
-                                modifier = Modifier.semantics { contentDescription = "Delete the selected" },
+                                modifier = Modifier.semantics { contentDescription = t("Delete the selected") },
                             ) { Symbol(Glyph.DELETE, Modifier.clearAndSetSemantics {}) }
                             // One alone has its whole menu here, which is the only
                             // one a tile has (stratus-app#332). Several have what
@@ -180,13 +182,13 @@ fun BrowserScreen(
                             if (controller.writes) {
                                 IconButton(
                                     onClick = { controller.ask(Confirmation.NewFolder) },
-                                    modifier = Modifier.semantics { contentDescription = "New folder" },
+                                    modifier = Modifier.semantics { contentDescription = t("New folder") },
                                 ) { Symbol(Glyph.NEW_FOLDER, Modifier.clearAndSetSemantics {}) }
                             }
                             if (onUpload != null) {
                                 IconButton(
                                     onClick = onUpload,
-                                    modifier = Modifier.semantics { contentDescription = "Upload" },
+                                    modifier = Modifier.semantics { contentDescription = t("Upload") },
                                 ) { Symbol(Glyph.UPLOAD, Modifier.clearAndSetSemantics {}) }
                             }
                             if (onSearch != null) {
@@ -214,11 +216,11 @@ fun BrowserScreen(
                             value = state.filter,
                             onValueChange = controller::filter,
                             singleLine = true,
-                            placeholder = { Text("Part of a name") },
+                            placeholder = { Text(t("Part of a name")) },
                             trailingIcon = {
                                 IconButton(
                                     onClick = { filtering = false; controller.filter("") },
-                                    modifier = Modifier.semantics { contentDescription = "Stop filtering" },
+                                    modifier = Modifier.semantics { contentDescription = t("Stop filtering") },
                                 ) { Symbol(Glyph.CLOSE, Modifier.clearAndSetSemantics {}) }
                             },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -235,14 +237,14 @@ fun BrowserScreen(
                     if (it.isRejectedSignIn()) {
                         // Trying again with the same password cannot help, and the
                         // next thing somebody needs is the form to type the new one.
-                        TextButton(onClick = onEditServer, Modifier.padding(horizontal = 8.dp)) { Text("Edit server") }
+                        TextButton(onClick = onEditServer, Modifier.padding(horizontal = 8.dp)) { Text(t("Edit server")) }
                     } else {
-                        TextButton(onClick = controller::refresh, Modifier.padding(horizontal = 8.dp)) { Text("Try again") }
+                        TextButton(onClick = controller::refresh, Modifier.padding(horizontal = 8.dp)) { Text(t("Try again")) }
                     }
                 }
 
                 state.restored?.let {
-                    Text("Restored to ${it.trimStart('/')}", Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+                    Text(t("Restored to {0}", it.trimStart('/')), Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
                 }
 
                 if (cast != null) CastBar(cast)
@@ -337,19 +339,19 @@ private fun SelectionMenu(controller: BrowserController, cast: CastController?, 
     Box {
         IconButton(
             onClick = { open = true },
-            modifier = Modifier.semantics { contentDescription = "Actions on the selected" },
+            modifier = Modifier.semantics { contentDescription = t("Actions on the selected") },
         ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (only != null) {
                 Actions(only, controller, cast, onPlay = null, onSelect = null, close = { open = false; controller.clearSelection() })
             } else {
                 if (files) {
-                    Action(Glyph.DOWNLOAD, "Download") { open = false; controller.saveSelected() }
-                    Action(Glyph.SEND, "Send the files") { open = false; controller.sendSelected() }
+                    Action(Glyph.DOWNLOAD, t("Download")) { open = false; controller.saveSelected() }
+                    Action(Glyph.SEND, t("Send the files")) { open = false; controller.sendSelected() }
                 }
                 if (controller.writes) {
-                    Action(Glyph.MOVE, "Move to…") { open = false; controller.askWhereToForSelected(copy = false) }
-                    Action(Glyph.COPY, "Copy to…") { open = false; controller.askWhereToForSelected(copy = true) }
+                    Action(Glyph.MOVE, t("Move to…")) { open = false; controller.askWhereToForSelected(copy = false) }
+                    Action(Glyph.COPY, t("Copy to…")) { open = false; controller.askWhereToForSelected(copy = true) }
                 }
             }
         }
@@ -394,7 +396,7 @@ private fun Where(
         Box {
             IconButton(
                 onClick = { sorting = true },
-                modifier = Modifier.semantics { contentDescription = "Sort and filter" },
+                modifier = Modifier.semantics { contentDescription = t("Sort and filter") },
             ) { Symbol(Glyph.SORT, Modifier.clearAndSetSemantics {}) }
             DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
                 for (by in SortBy.entries) {
@@ -404,10 +406,15 @@ private fun Where(
                         order.descending -> Glyph.DESCENDING
                         else -> Glyph.ASCENDING
                     }
-                    Action(mark, "By ${by.name.lowercase()}") { sorting = false; onSort(by) }
+                    val label = when (by) {
+                        SortBy.Name -> t("By name")
+                        SortBy.Size -> t("By size")
+                        SortBy.Date -> t("By date")
+                    }
+                    Action(mark, label) { sorting = false; onSort(by) }
                 }
                 HorizontalDivider()
-                Action(Glyph.FILTER, "Filter by name") { sorting = false; onFilter() }
+                Action(Glyph.FILTER, t("Filter by name")) { sorting = false; onFilter() }
             }
         }
     }
@@ -460,9 +467,7 @@ private fun Timeline(
             GridCells.Adaptive(104.dp),
             Modifier.fillMaxSize(),
             state = grid,
-            contentPadding = PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            // Flush, edge to edge and tile to tile, as the web's gallery is (stratus-backend#734).
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
             months.forEach { month ->
@@ -497,13 +502,14 @@ private fun Timeline(
 /** Tiles still to come below the screen when the next month is asked for. */
 private const val AHEAD = 12
 
-private val MONTHS = listOf(
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+private fun months() = listOf(
+    t("January"), t("February"), t("March"), t("April"), t("May"), t("June"),
+    t("July"), t("August"), t("September"), t("October"), t("November"), t("December"),
 )
 
+// A sentence of its own, because a language may put a word between the two.
 private fun monthName(month: TimelineMonth) =
-    "${MONTHS.getOrNull(month.month - 1) ?: month.month} ${month.year}"
+    t("{0} {1}", months().getOrNull(month.month - 1) ?: month.month, month.year)
 
 /**
  * A folder as a square: its picture, or its mark where it has none, and its
@@ -521,7 +527,7 @@ private fun Tile(
     named: Boolean = true,
 ) {
     val picture by produceState<ImageBitmap?>(TilePictures.peek(entry), entry.path) { value = cover(entry) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = if (named) RoundedCornerShape(8.dp) else RectangleShape
     Column(
         Modifier.combinedClickable(
             onClick = {
@@ -634,7 +640,7 @@ internal fun Entry(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else ListItemDefaults.containerColor,
         ),
         headlineContent = { Text(entry.name) },
-        supportingContent = { Text(if (entry.isDirectory) "Folder" else describe(entry)) },
+        supportingContent = { Text(if (entry.isDirectory) t("Folder") else describe(entry)) },
         trailingContent = {
             // Anchored to the button rather than the row, so the menu opens
             // where the finger is, as the web's opens under its button.
@@ -643,7 +649,7 @@ internal fun Entry(
                 // private-use character nobody can read out.
                 IconButton(
                     onClick = { menuOpen = true },
-                    modifier = Modifier.semantics { contentDescription = "Actions on ${entry.name}" },
+                    modifier = Modifier.semantics { contentDescription = t("Actions on {0}", entry.name) },
                 ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     Actions(entry, controller, cast, onPlay, onSelect, close = { menuOpen = false })
@@ -688,18 +694,18 @@ private fun Uploading(upload: HandUpload, onCancel: () -> Unit) {
         trailingContent = {
             IconButton(
                 onClick = onCancel,
-                modifier = Modifier.semantics { contentDescription = "Cancel the upload of ${upload.name}" },
+                modifier = Modifier.semantics { contentDescription = t("Cancel the upload of {0}", upload.name) },
             ) { Symbol(Glyph.CLOSE, Modifier.clearAndSetSemantics {}) }
         },
     )
 }
 
 internal fun uploadingLine(upload: HandUpload): String = when (val state = upload.state) {
-    HandUploadState.Waiting -> "Waiting to upload"
+    HandUploadState.Waiting -> t("Waiting to upload")
     HandUploadState.Sending ->
-        if (upload.size > 0) "Uploading… ${upload.sent * 100 / upload.size} %" else "Uploading…"
-    is HandUploadState.Retrying -> "Will try again" + (state.detail?.let { ": $it" } ?: "")
-    is HandUploadState.Failed -> "Could not upload" + (state.detail?.let { ": $it" } ?: "")
+        if (upload.size > 0) t("Uploading… {0} %", upload.sent * 100 / upload.size) else t("Uploading…")
+    is HandUploadState.Retrying -> t("Will try again") + (state.detail?.let { ": $it" } ?: "")
+    is HandUploadState.Failed -> t("Could not upload") + (state.detail?.let { ": $it" } ?: "")
 }
 
 @Composable
@@ -711,39 +717,39 @@ private fun Actions(
     onSelect: ((DavResource) -> Unit)?,
     close: () -> Unit,
 ) {
-    if (onPlay != null) Action(Glyph.PLAY, "Play") { close(); onPlay() }
-    if (onSelect != null) Action(Glyph.SELECTED, "Select") { close(); onSelect(entry) }
+    if (onPlay != null) Action(Glyph.PLAY, t("Play")) { close(); onPlay() }
+    if (onSelect != null) Action(Glyph.SELECTED, t("Select")) { close(); onSelect(entry) }
     if (!entry.isDirectory) {
         // Two different things: one shows the file, the other keeps it.
-        Action(Glyph.OPEN, "Open") { close(); controller.openFile(entry) }
-        Action(Glyph.DOWNLOAD, "Download") { close(); controller.saveFile(entry) }
-        Action(Glyph.SEND, "Send the file") { close(); controller.sendFile(entry) }
+        Action(Glyph.OPEN, t("Open")) { close(); controller.openFile(entry) }
+        Action(Glyph.DOWNLOAD, t("Download")) { close(); controller.saveFile(entry) }
+        Action(Glyph.SEND, t("Send the file")) { close(); controller.sendFile(entry) }
     }
     if (cast?.canCast(entry) == true) {
-        Action(Glyph.SCREEN, "Cast to a screen") { close(); cast.offer(entry) }
+        Action(Glyph.SCREEN, t("Cast to a screen")) { close(); cast.offer(entry) }
     }
-    Action(Glyph.DETAILS, "Details") { close(); controller.details(entry) }
+    Action(Glyph.DETAILS, t("Details")) { close(); controller.details(entry) }
     if (controller.trash) {
         // A deletion is put back or destroyed whole; what is inside one is
         // only read (stratus-app#179).
         if (entry.deletedFrom != null) {
-            Action(Glyph.RESTORE, "Restore") { close(); controller.restore(entry) }
+            Action(Glyph.RESTORE, t("Restore")) { close(); controller.restore(entry) }
             HorizontalDivider()
-            Action(Glyph.DELETE, "Delete for good", danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
+            Action(Glyph.DELETE, t("Delete for good"), danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
         }
         return
     }
     if (controller.canShare) {
-        Action(Glyph.SHARE, "Share a link") { close(); controller.ask(Confirmation.Share(entry)) }
+        Action(Glyph.SHARE, t("Share a link")) { close(); controller.ask(Confirmation.Share(entry)) }
     }
     if (controller.writes && entry.source == null) {
-        Action(Glyph.MOVE, "Move to…") { close(); controller.askWhereTo(listOf(entry), copy = false) }
-        Action(Glyph.COPY, "Copy to…") { close(); controller.askWhereTo(listOf(entry), copy = true) }
+        Action(Glyph.MOVE, t("Move to…")) { close(); controller.askWhereTo(listOf(entry), copy = false) }
+        Action(Glyph.COPY, t("Copy to…")) { close(); controller.askWhereTo(listOf(entry), copy = true) }
     }
     // A generated collection refuses a rename: what it lists is named by the server.
-    if (entry.source == null) Action(Glyph.RENAME, "Rename") { close(); controller.ask(Confirmation.Rename(entry)) }
+    if (entry.source == null) Action(Glyph.RENAME, t("Rename")) { close(); controller.ask(Confirmation.Rename(entry)) }
     HorizontalDivider()
-    Action(Glyph.DELETE, "Delete", danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
+    Action(Glyph.DELETE, t("Delete"), danger = true) { close(); controller.ask(Confirmation.Delete(entry)) }
 }
 
 /** A menu line: the mark, then the words, which are what a test and a screen reader go by. */

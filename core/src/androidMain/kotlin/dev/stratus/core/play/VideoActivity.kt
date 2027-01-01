@@ -19,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import dev.stratus.core.i18n.t
 import dev.stratus.core.net.TrustPolicy
 
 /**
@@ -57,7 +58,7 @@ class VideoActivity : Activity() {
         val view = PlayerView(this).apply {
             this.player = exo
             keepScreenOn = true
-            contentDescription = DESCRIPTION
+            contentDescription = t(DESCRIPTION)
         }
         setContentView(view)
 

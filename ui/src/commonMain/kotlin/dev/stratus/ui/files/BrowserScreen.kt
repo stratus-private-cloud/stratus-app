@@ -76,6 +76,7 @@ import dev.stratus.core.files.isPicture
 import dev.stratus.core.files.kindOf
 import dev.stratus.core.play.MusicController
 import dev.stratus.core.play.VideoController
+import dev.stratus.ui.TilePictures
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.StratusMark
 import dev.stratus.ui.Symbol
@@ -397,7 +398,7 @@ private fun Tile(
     /** Whether the name is written under it, which a timeline's tiles are not, as the web's are not. */
     named: Boolean = true,
 ) {
-    val picture by produceState<ImageBitmap?>(null, entry.path) { value = cover(entry) }
+    val picture by produceState<ImageBitmap?>(TilePictures.peek(entry), entry.path) { value = cover(entry) }
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier.combinedClickable(

@@ -1,6 +1,7 @@
 package dev.stratus.core.backup
 
 import androidx.sqlite.SQLiteConnection
+import dev.stratus.core.media.KeptThumbnails
 import dev.stratus.core.sql.use
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,6 +66,11 @@ class BackupDatabase(
         return Digests(connection, io)
     }
 
+    suspend fun thumbnails(): KeptThumbnails {
+        ready()
+        return KeptThumbnails(connection, io)
+    }
+
     suspend fun recentFolders(): RecentFolders {
         ready()
         return RecentFolders(connection, io)
@@ -82,7 +88,7 @@ class BackupDatabase(
      * is a pass away from being queued again. So an older file is dropped.
      *
      * The rule from here is the ordinary one: a migration is added, never
-     * edited, and the next number is 12.
+     * edited, and the next number is 13.
      */
     suspend fun migrate() = withContext(io) {
         if (version() < 7) rewrite()
@@ -117,10 +123,20 @@ class BackupDatabase(
             )
             connection.execSQL("PRAGMA user_version = 11")
         }
+        if (version() < 12) {
+            // The server's pictures of files, kept across a restart
+            // (stratus-app#320). A table with a rowid on purpose: the blobs
+            // are what is large, and they are better off the key's own tree.
+            connection.execSQL(
+                "CREATE TABLE thumbnails (key TEXT PRIMARY KEY, size INTEGER NOT NULL, " +
+                    "fetched_at INTEGER NOT NULL, bytes BLOB NOT NULL)",
+            )
+            connection.execSQL("PRAGMA user_version = 12")
+        }
     }
 
     private fun rewrite() {
-        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests")) {
+        for (table in listOf("uploaded", "settled", "pending", "journal", "marks", "recent_folders", "digests", "thumbnails")) {
             connection.execSQL("DROP TABLE IF EXISTS $table")
         }
 
@@ -200,7 +216,7 @@ class BackupDatabase(
     suspend fun clear() {
         ready()
         withContext(io) {
-            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders")) {
+            for (table in listOf("settled", "pending", "journal", "marks", "recent_folders", "thumbnails")) {
                 connection.prepare("DELETE FROM $table").use { statement -> statement.step() }
             }
         }

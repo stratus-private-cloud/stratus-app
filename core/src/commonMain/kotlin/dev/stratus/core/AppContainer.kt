@@ -275,7 +275,7 @@ class AppContainer(
      * server's: a picker and a listing asking at once are the same forty
      * requests (stratus-app#130).
      */
-    val thumbnails = Thumbnails(instances, connections)
+    val thumbnails = Thumbnails(instances, connections, onDisk = { database.thumbnails() })
 
     /**
      * The library as a tree of documents, for the platform's own file picker.

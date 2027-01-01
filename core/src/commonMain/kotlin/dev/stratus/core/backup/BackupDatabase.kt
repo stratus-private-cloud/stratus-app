@@ -77,7 +77,7 @@ class BackupDatabase(
      * is a pass away from being queued again. So an older file is dropped.
      *
      * The rule from here is the ordinary one: a migration is added, never
-     * edited, and the next number is 10.
+     * edited, and the next number is 11.
      */
     suspend fun migrate() = withContext(io) {
         if (version() < 7) rewrite()
@@ -92,6 +92,16 @@ class BackupDatabase(
         if (version() < 9) {
             connection.execSQL("CREATE TABLE recent_folders (path TEXT PRIMARY KEY, used_at INTEGER NOT NULL)")
             connection.execSQL("PRAGMA user_version = 9")
+        }
+        if (version() < 10) {
+            // What is sent next is asked once a file, newest first, and the
+            // primary key alone made each of those a scan and a sort of the
+            // whole queue -- fifty thousand rows of it on a first backup
+            // (stratus-app#314). A ticket is looked up when the system
+            // answers, and almost no row has one.
+            connection.execSQL("CREATE INDEX pending_newest ON pending (taken_at DESC, path)")
+            connection.execSQL("CREATE INDEX pending_ticket ON pending (ticket) WHERE ticket IS NOT NULL")
+            connection.execSQL("PRAGMA user_version = 10")
         }
     }
 

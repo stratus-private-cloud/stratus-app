@@ -416,6 +416,7 @@ private fun SignedIn(
                         stack = listOf(Screen.Browser)
                     },
                     onClose = { leave() },
+                    picture = if (parts.size > 1) { { entry -> pictureOf(container, entry, rows = true) } } else null,
                 )
             }
         }
@@ -473,7 +474,9 @@ private fun SignedIn(
                     music = music,
                     videos = videos,
                     playOnTap = part == Part.Music || part == Part.Videos,
-                    cover = { entry -> pictureOf(container, entry) },
+                    // A row in the tree has a picture only on a Stratus, which
+                    // is the server with more than one part (stratus-app#333).
+                    cover = { entry -> pictureOf(container, entry, rows = parts.size > 1) },
                     // Albums under an artist, the other place the web draws a
                     // grid; Photos and Videos are timelines, which always are.
                     tiles = { path -> Sections.depth(path, Part.Music.floor) == 1 },
@@ -512,16 +515,16 @@ private fun Parts(current: Part, onSelect: (Part) -> Unit) {
 }
 
 /** An album's cover, or a photograph's or a recording's thumbnail; nothing for anything else. */
-private suspend fun pictureOf(container: AppContainer, entry: DavResource): ImageBitmap? {
+private suspend fun pictureOf(container: AppContainer, entry: DavResource, rows: Boolean = false): ImageBitmap? {
     TilePictures.peek(entry)?.let { return it }
-    var answer = container.thumbnails.tile(entry, TILE_PIXELS)
+    var answer = container.thumbnails.tile(entry, TILE_PIXELS, rows)
     // A refusal is not an absence: the server was busy, and the tile kept
     // its icon until it left the screen and came back (stratus-app#320).
     // Whoever asked stops this by going away.
     var asked = 1
     while (answer is Thumbnail.NotNow && asked++ < TILE_TRIES) {
         delay(answer.afterMs)
-        answer = container.thumbnails.tile(entry, TILE_PIXELS)
+        answer = container.thumbnails.tile(entry, TILE_PIXELS, rows)
     }
     // Decoded off the main thread, which is where a tile asks from: a grid
     // binds dozens at once (stratus-app#236).

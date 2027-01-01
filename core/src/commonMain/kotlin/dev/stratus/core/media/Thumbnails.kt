@@ -3,7 +3,9 @@ package dev.stratus.core.media
 import dev.stratus.core.dav.DavResource
 import dev.stratus.core.backup.Connections
 import dev.stratus.core.dav.DavPath
+import dev.stratus.core.files.FileKind
 import dev.stratus.core.files.Sections
+import dev.stratus.core.files.kindOf
 import dev.stratus.core.server.ServerStore
 import dev.stratus.core.share.ShareLinks
 import io.ktor.client.HttpClient
@@ -239,15 +241,26 @@ class Thumbnails(
  * (stratus-backend#541), and a photograph, a recording and a face's
  * photograph have thumbnails. Decided by where the row is, which is the
  * server's layout and so this module's to know (stratus-app#323).
+ *
+ * [rows] is whether the tree is a Stratus's, where a photograph or a
+ * recording anywhere under `files/` has one too (stratus-app#333), asked for
+ * at the smaller size the server makes ahead since a row draws it small.
+ * Said by the caller, because a path cannot tell a Stratus's `files/` from a
+ * folder of that name on any other server.
  */
-suspend fun Thumbnails.tile(entry: DavResource, width: Int): Thumbnail? = when {
+suspend fun Thumbnails.tile(entry: DavResource, width: Int, rows: Boolean = false): Thumbnail? = when {
     entry.isDirectory && Sections.depth(entry.path, Sections.MUSIC) == 2 -> cover(entry.path, width)
     entry.isDirectory && Sections.depth(entry.path, Sections.PEOPLE) == 1 -> cover(entry.path, width)
     !entry.isDirectory && Sections.depth(entry.path, Sections.PEOPLE) == 2 -> of(entry, width)
     !entry.isDirectory && Sections.depth(entry.path, Sections.PHOTOS) == 3 -> of(entry, width)
     !entry.isDirectory && Sections.depth(entry.path, Sections.VIDEOS) == 3 -> of(entry, width)
+    rows && hasRowPicture(entry) -> of(entry, SMALLEST_TILE)
     else -> null
 }
+
+/** Whether [entry] is a row a Stratus has a picture for: a photograph or a recording in its tree. */
+fun hasRowPicture(entry: DavResource): Boolean =
+    Sections.depth(entry.path, Sections.FILES) >= 1 && kindOf(entry).let { it == FileKind.Photo || it == FileKind.Film }
 
 /**
  * What a picture is asked for at: between the two sizes a Stratus makes ahead,

@@ -122,6 +122,25 @@ class ThumbnailsTest {
     }
 
     @Test
+    fun aPhotographInTheTreeHasARowPictureOnAStratusAndNowhereElse() = runTest {
+        val thumbs = thumbnails { HttpStatusCode.OK to "jpeg" }
+        val photo = DavResource("/files/holiday/a.heic", isDirectory = false)
+
+        // Any other server may have a folder called files, and is asked nothing.
+        assertNull(thumbs.tile(photo, 300))
+        assertTrue(seen.isEmpty())
+
+        assertIs<Thumbnail.Picture>(thumbs.tile(photo, 300, rows = true))
+        assertEquals("/thumb/holiday/a.heic", seen.single().url.encodedPath)
+        // The smaller of the two sizes made ahead, whatever a tile would ask for.
+        assertEquals("96", seen.single().url.parameters["size"])
+
+        assertNull(thumbs.tile(DavResource("/files/notes.txt", isDirectory = false), 300, rows = true))
+        assertNull(thumbs.tile(DavResource("/files/holiday", isDirectory = true), 300, rows = true))
+        assertEquals(1, seen.size)
+    }
+
+    @Test
     fun whatIsNotAPictureIsAnAbsence() = runTest {
         // A file that has none answers 404, and a server that is not a Stratus
         // answers something that is not an image at all. Both are an icon, and

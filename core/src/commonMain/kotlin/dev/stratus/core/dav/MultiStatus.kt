@@ -7,6 +7,7 @@ import dev.stratus.core.xml.skipElement
 import dev.stratus.core.xml.textOfElement
 import nl.adaptivity.xmlutil.EventType
 import nl.adaptivity.xmlutil.XmlReader
+import nl.adaptivity.xmlutil.XmlUtilInternal
 import nl.adaptivity.xmlutil.xmlStreaming
 
 /**
@@ -29,6 +30,11 @@ internal object MultiStatus {
 
     fun parse(xml: String, basePath: String): List<DavResource> =
         entries(xml, basePath).filter { it.status == null }.map { it.resource }
+
+    /** The same from a body still arriving, a response at a time (stratus-app#318). */
+    @OptIn(XmlUtilInternal::class)
+    fun parse(body: ChannelReader, basePath: String): List<DavResource> =
+        entries({ xmlStreaming.newReader(body) }, basePath).filter { it.status == null }.map { it.resource }
 
     /**
      * A search answer, which is the same multistatus with one thing extra in
@@ -138,10 +144,12 @@ internal object MultiStatus {
         if (usable) into.putAll(values)
     }
 
-    private fun entries(xml: String, basePath: String): List<Entry> {
+    private fun entries(xml: String, basePath: String): List<Entry> = entries({ xmlStreaming.newReader(xml) }, basePath)
+
+    private fun entries(open: () -> XmlReader, basePath: String): List<Entry> {
         val out = mutableListOf<Entry>()
         try {
-            val reader = xmlStreaming.newReader(xml)
+            val reader = open()
             while (reader.hasNext()) {
                 if (reader.next() == EventType.START_ELEMENT && reader.isDav("response")) {
                     reader.parseResponse(basePath)?.let(out::add)

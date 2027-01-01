@@ -394,6 +394,14 @@ folder: 6.70 MB and 1.43 s for `allprop`, 4.11 MB and 0.18 s for the five. The
 list lives next to the parser that reads them and the request is built from it,
 so the two cannot drift.
 
+**And it is parsed as it arrives** (stratus-app#318): the body was read into
+a string first, megabytes held beside the rows they became. `ChannelReader`
+hands the XML parser the response's channel instead, on a thread that may
+wait, since the parser pulls and the network suspends. It is the library's
+own `Reader`, which it marks internal -- the only door its parser has that is
+not a whole string. A listing is also timed by silence and not as a whole,
+as a transfer is.
+
 A path is therefore a key, and a key has to have one form. **The trailing slash
 on a collection's href is normalised away where the multistatus is parsed**, and
 that is the only place it can be done once: most servers end a collection's href

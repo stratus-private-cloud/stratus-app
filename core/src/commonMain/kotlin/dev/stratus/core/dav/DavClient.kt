@@ -8,10 +8,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import io.ktor.http.Headers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -21,9 +25,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
+import io.ktor.http.charset
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.charsets.name
 import dev.stratus.core.net.asTransfer
 import dev.stratus.core.net.sourceBody
 import kotlinx.io.RawSource
@@ -117,7 +123,7 @@ class DavClient(
         collection: Boolean = false,
         body: String = PROPS,
     ): List<DavResource> {
-        val response = http.request(url(path, collection)) {
+        return http.prepareRequest(url(path, collection)) {
             method = PROPFIND
             header(HttpHeaders.Depth, depth.header)
             contentType(ContentType.Application.Xml)
@@ -127,17 +133,31 @@ class DavClient(
             // on a slow line, however often it was asked for. Silence still
             // ends it, as it does a transfer (stratus-app#318).
             if (depth == Depth.One) asTransfer()
+        }.execute { response ->
+            // 207 is the correct answer and what everything real sends. A plain 200
+            // carrying a multistatus is tolerated because some servers do that and
+            // the body is the part that matters.
+            if (response.status.value != 207 && response.status.value != 200) throw response.toError(path)
+            // Said to be something other than UTF-8, which nothing real does:
+            // read whole, by whatever Ktor makes of the charset.
+            if (response.charset()?.name?.equals("UTF-8", ignoreCase = true) == false) {
+                val text = response.bodyAsText()
+                return@execute withContext(Dispatchers.Default) { MultiStatus.parse(text, basePath) }
+            }
+            // Parsed as it arrives, so ten thousand files are their rows and
+            // never megabytes of XML as well (stratus-app#318). Off the
+            // caller's thread, which is usually a screen's (stratus-app#236),
+            // and on one that may wait: the parser blocks for the network.
+            val arriving = ChannelReader(response.bodyAsChannel(), currentCoroutineContext()[Job])
+            withContext(Dispatchers.IO) {
+                try {
+                    MultiStatus.parse(arriving, basePath)
+                } catch (e: DavError.Malformed) {
+                    // A line that dropped is not bad XML, though the parser saw it as that.
+                    throw arriving.failed ?: e
+                }
+            }
         }
-        // 207 is the correct answer and what everything real sends. A plain 200
-        // carrying a multistatus is tolerated because some servers do that and
-        // the body is the part that matters.
-        if (response.status.value == 207 || response.status.value == 200) {
-            // Parsed off the caller's thread: a listing of ten thousand files is
-            // megabytes of XML, and the caller is usually a screen (stratus-app#236).
-            val body = response.bodyAsText()
-            return withContext(Dispatchers.Default) { MultiStatus.parse(body, basePath) }
-        }
-        throw response.toError(path)
     }
 
     /**

@@ -85,12 +85,24 @@ class Thumbnails(
      */
     suspend fun of(entry: DavResource, width: Int): Thumbnail = of(entry.source ?: entry.path, width, entry.etag)
 
+    /**
+     * The picture for a whole screen: the larger size a Stratus makes, which
+     * [of] never asks for (stratus-app#311). Not remembered, because one of
+     * these is worth dozens of tiles and whoever fills a screen shows one at
+     * a time.
+     */
+    suspend fun large(entry: DavResource): Thumbnail = ask(entry.source ?: entry.path, SCREEN_WIDTH, key = null)
+
     /** [path] is as WebDAV gives it, leading slash and all. */
     suspend fun of(path: String, asked: Int, etag: String? = null): Thumbnail {
         val width = widthFor(asked)
         val instance = instances.instance() ?: return Thumbnail.None
-        val key = "${instance.baseUrl} $path $width ${etag.orEmpty()}"
-        recall(key)?.let { return it }
+        return ask(path, width, "${instance.baseUrl} $path $width ${etag.orEmpty()}")
+    }
+
+    private suspend fun ask(path: String, width: Int, key: String?): Thumbnail {
+        val instance = instances.instance() ?: return Thumbnail.None
+        key?.let { recall(it) }?.let { return it }
         left()?.let { return it }
         val credentials = instances.credentials() ?: return Thumbnail.None
         val connection = connections.to(instance) ?: return Thumbnail.None
@@ -102,7 +114,7 @@ class Thumbnails(
             // Asked again in here because waiting for a permit is where most of
             // a bound grid's requests spend their time, and the door may have
             // shut while they did.
-            recall(key) ?: left() ?: keep(key, fetch(connection.http, url))
+            key?.let { recall(it) } ?: left() ?: fetch(connection.http, url).let { if (key == null) it else keep(key, it) }
         }
     }
 
@@ -207,3 +219,6 @@ internal fun widthFor(asked: Int): Int = asked.coerceIn(SMALLEST_TILE, LARGEST_T
 
 private const val SMALLEST_TILE = 96
 private const val LARGEST_TILE = 300
+
+/** The larger of the two sizes the server makes, as the cast asks for a television. */
+private const val SCREEN_WIDTH = 1200

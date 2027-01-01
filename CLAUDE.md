@@ -1553,9 +1553,10 @@ retried on every update would loop.
 **`StratusDream` is a `DreamService`** showing what `slideshow` picks in
 common code: the newest two hundred pictures of `photos/`, listed a month at
 a time back from now and stopping once there are enough, then shuffled by a
-seed. Each is `Thumbnails.of` at the screen's longer side, so it is the
-server's JPEG and a Stratus's alone, and the next is fetched while the current
-one shows. Views rather than Compose, two `ImageView`s crossfading, because a
+seed. Each is `Thumbnails.large`, the 1200 pixels a Stratus makes on demand
+and the cast asks for too -- `Thumbnails.of` stops at 300 for the grids, which
+is what a whole screen was being shown until stratus-app#311 -- so it is the
+server's JPEG and a Stratus's alone, and it stays out of the tiles' cache. Views rather than Compose, two `ImageView`s crossfading, because a
 dream is a window with no activity behind it. What starts it is the system,
 so the end-to-end suite proves the slides and their pictures and leaves the
 dream itself to stratus-app#117.

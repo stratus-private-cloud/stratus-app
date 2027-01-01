@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -460,9 +461,7 @@ private fun Timeline(
             GridCells.Adaptive(104.dp),
             Modifier.fillMaxSize(),
             state = grid,
-            contentPadding = PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            // Flush, edge to edge and tile to tile, as the web's gallery is (stratus-backend#734).
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
             months.forEach { month ->
@@ -521,7 +520,7 @@ private fun Tile(
     named: Boolean = true,
 ) {
     val picture by produceState<ImageBitmap?>(TilePictures.peek(entry), entry.path) { value = cover(entry) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = if (named) RoundedCornerShape(8.dp) else RectangleShape
     Column(
         Modifier.combinedClickable(
             onClick = {

@@ -86,7 +86,7 @@ class SocketRelay(
         accepting = null
     }
 
-    private suspend fun serve(client: Socket) = client.use {
+    private suspend fun serve(client: Socket): Unit = client.use {
         try {
             // The origin is judged before a byte is read: a connection from
             // anything that is not the renderer is closed unanswered.

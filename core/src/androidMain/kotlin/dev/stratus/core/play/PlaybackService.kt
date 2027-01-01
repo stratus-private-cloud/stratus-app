@@ -105,6 +105,10 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = later {
             val (library, _) = appContainer(this@PlaybackService).musicLibrary()
                 ?: return@later LibraryResult.ofError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED)
+            // Said rather than answered with an empty list, which a car draws as a library with no music in it.
+            if (!library.plays) {
+                return@later LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, NOT_A_STRATUS))
+            }
             val rows = library.children(parentId).drop(page * pageSize).take(pageSize)
             val thumbnails = appContainer(this@PlaybackService).thumbnails
             val items = coroutineScope {
@@ -232,6 +236,7 @@ class PlaybackService : MediaLibraryService() {
 
     private companion object {
         const val COVER_PIXELS = 300
+        const val NOT_A_STRATUS = "Music plays from a Stratus server only"
     }
 }
 

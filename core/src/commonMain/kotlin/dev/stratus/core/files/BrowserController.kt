@@ -12,6 +12,7 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readRemaining
@@ -603,8 +605,13 @@ suspend fun DavClient.isStratusAtOrigin(): Boolean = basePath.isEmpty() && try {
  * same rows ordered two ways is a difference somebody has to notice and
  * explain, and there is no reason for one.
  */
-internal fun List<DavResource>.sortedForPeople(): List<DavResource> =
-    sortedWith(compareByDescending<DavResource> { it.isDirectory }.thenBy { it.name.lowercase() })
+internal suspend fun List<DavResource>.sortedForPeople(): List<DavResource> = withContext(Dispatchers.Default) {
+    // The key made once an entry and not once a comparison, and none of it
+    // on the thread that draws (stratus-app#317).
+    map { it to it.name.lowercase() }
+        .sortedWith(compareByDescending<Pair<DavResource, String>> { it.first.isDirectory }.thenBy { it.second })
+        .map { it.first }
+}
 
 // A Stratus's generated collections refuse every write, so a photograph seen
 // under `photos/` is deleted where it really is (stratus-backend#431).

@@ -1,6 +1,8 @@
 package dev.stratus.core.files
 
 import dev.stratus.core.dav.DavResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A month's files in the order the web's gallery shows them: by when the
@@ -12,11 +14,14 @@ import dev.stratus.core.dav.DavResource
  * The camera's clock has no zone and is compared with the arrival as if it
  * were UTC, because that is what the server does.
  */
-internal fun newestTakenFirst(listing: List<DavResource>): List<DavResource> =
-    listing.filter { !it.isDirectory }.sortedWith(
-        compareByDescending<DavResource> { it.taken?.let(::wallClockEpochMs) ?: it.lastModifiedEpochMs ?: Long.MIN_VALUE }
-            .thenByDescending { it.name },
-    )
+internal suspend fun newestTakenFirst(listing: List<DavResource>): List<DavResource> = withContext(Dispatchers.Default) {
+    // The moment read once a file: it is a regular expression, and a
+    // comparator asked it of both sides every time (stratus-app#317).
+    listing.filter { !it.isDirectory }
+        .map { it to (it.taken?.let(::wallClockEpochMs) ?: it.lastModifiedEpochMs ?: Long.MIN_VALUE) }
+        .sortedWith(compareByDescending<Pair<DavResource, Long>> { it.second }.thenByDescending { it.first.name })
+        .map { it.first }
+}
 
 /** `2026-11-20T14:30:22` read as UTC, or null for anything else. */
 internal fun wallClockEpochMs(taken: String): Long? {

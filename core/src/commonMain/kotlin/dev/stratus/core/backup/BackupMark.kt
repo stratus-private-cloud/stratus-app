@@ -53,4 +53,15 @@ class BackupMark(
         }
         Unit
     }
+
+    /**
+     * Back to looking at everything, which [advanceTo] will not do. For a
+     * photograph dropped while only part of the library could be seen
+     * (stratus-app#342): it is older than the bound, so nothing would come
+     * across it again once the rest is in view.
+     */
+    suspend fun reset() = withContext(io) {
+        connection.prepare("DELETE FROM marks").use { statement -> statement.step() }
+        Unit
+    }
 }

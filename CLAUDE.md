@@ -1372,10 +1372,16 @@ no test can watch it. So it decides nothing, and all of this lives in
 - **A photograph deleted from the phone while it waited is dropped**
   (stratus-app#307), not retried: it failed every hour for ever and the backup
   never said it had finished. Asked only after a failure
-  (`AssetSource.holds`), only with the whole library in view, and never
-  settled, since it never arrived. What that costs: one put back from the
-  phone's own trash afterwards is behind the mark and waits for **Check
-  everything again**.
+  (`AssetSource.holds`) and never settled, since it never arrived. What
+  that costs: one put back from the phone's own trash afterwards is behind
+  the mark and waits for **Check everything again**.
+- **With part of the library in view the mark is not used**
+  (stratus-app#342): a pass lists all it can see, which is what somebody
+  chose by hand, and leaves the mark where it was -- so an older photograph
+  chosen later is found. One that cannot be seen is dropped there too, where
+  it may only have stopped being shown, and the mark goes back to nothing
+  with it: the first pass with everything in view lists the library once and
+  queues it again if it is still there.
 - **One upload at a time.** On a phone, several at once drains the battery and
   saturates the uplink without finishing any sooner. **And one pass at a time**
   (stratus-app#229), which `Backup.pass` holds rather than any scheduler:

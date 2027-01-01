@@ -1,6 +1,7 @@
 package dev.stratus.core.backup
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dev.stratus.core.sql.use
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -107,5 +108,26 @@ class PendingStoreTest {
         assertTrue(shown.all { it.path.startsWith("/gone-") }, shown.map { it.path }.toString())
         // Something merely waiting is not a failure and must not be listed as one.
         assertEquals(50, pending.summary(now).givenUp)
+    }
+
+    @Test
+    fun whatIsNextAndWhoseTicketAreReadOffAnIndex() = runTest {
+        // stratus-app#314: asked once a file, over a queue that is the whole
+        // camera roll on a first backup.
+        val connection = BundledSQLiteDriver().open(":memory:")
+        BackupDatabase(connection).migrate()
+        fun planOf(query: String) = buildString {
+            connection.prepare("EXPLAIN QUERY PLAN $query").use { plan ->
+                while (plan.step()) appendLine(plan.getText(3))
+            }
+        }
+
+        val next = planOf(
+            "SELECT path FROM pending WHERE next_at <= 0 AND ticket IS NULL AND (NULL IS NULL OR origin = NULL) " +
+                "ORDER BY taken_at DESC, path ASC LIMIT 1",
+        )
+        assertTrue("pending_newest" in next && "TEMP B-TREE" !in next, next)
+        val ticket = planOf("SELECT path FROM pending WHERE ticket = 'a' LIMIT 1")
+        assertTrue("pending_ticket" in ticket, ticket)
     }
 }

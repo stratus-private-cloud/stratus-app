@@ -261,7 +261,10 @@ Three things in that shape are worth keeping:
 - **The split falls where tus already split.** `TusTransport.append` was
   written to send everything left in one request, so the control plane is
   `begin` and `offsetOf` -- still Ktor, still shared through `TusProtocol` --
-  and the bytes are the third request. Nothing had to be taken apart.
+  and the bytes are the third request. Nothing had to be taken apart. What
+  comes before the bytes -- begin, or ask where it got to, and what a gone
+  or finished upload is worth -- is `TusProtocol.start`, once for both
+  (stratus-app#325), so `TusTransportTest` covers the half iOS runs too.
 
 **A `HEAD` never settles an upload** (stratus-app#298). A `PATCH` answered
 with the whole length is the server's word that the file is there. A `HEAD`

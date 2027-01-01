@@ -18,8 +18,11 @@ import kotlin.test.assertTrue
 
 private class RollOf(
     assets: List<Asset>,
-    private val access: MediaAccess = MediaAccess.Full,
+    var access: MediaAccess = MediaAccess.Full,
 ) : AssetSource {
+    /** What the library stopped showing after it was listed. */
+    val hidden = mutableSetOf<String>()
+    override suspend fun holds(localId: String) = localId !in hidden
     /** Added to by a test, for what appears between passes. */
     val photos = assets.toMutableList()
     val askedFor = mutableListOf<Set<String>>()
@@ -240,6 +243,41 @@ class BackupRunTest {
         val report = run.once(instance)
 
         assertEquals(1, report.uploaded, "bounded by ${roll.boundedBy}")
+    }
+
+    @Test
+    fun withPartOfTheLibraryInViewThereIsNoBoundAndItDoesNotMove() = runTest {
+        // stratus-app#342: what is in view was chosen by hand, and choosing an
+        // older photograph later has to find it.
+        val roll = RollOf(listOf(asset(5)))
+        val run = run(roll)
+        run.once(instance)
+        val mark = database.mark().read()
+
+        roll.access = MediaAccess.Partial
+        roll.photos += asset(3)
+        assertEquals(1, run.once(instance).uploaded)
+        assertEquals(0L, roll.boundedBy.last())
+        assertEquals(mark, database.mark().read())
+    }
+
+    @Test
+    fun whatIsDroppedUnseenIsFoundAgainOnceEverythingIsInView() = runTest {
+        val roll = RollOf(listOf(asset(5)))
+        run(roll).once(instance)
+
+        // Chosen, listed, and then taken out of what the app may see.
+        roll.access = MediaAccess.Partial
+        roll.photos += asset(3)
+        roll.hidden += "local-3"
+        val refused = run(roll, UploadOutcome.Failed(FailureKind.Transient, "gone")).once(instance)
+        assertEquals(StoppedBecause.NothingLeft, refused.stopped)
+        assertEquals(0L, database.mark().read())
+
+        roll.access = MediaAccess.Full
+        roll.hidden.clear()
+        assertEquals(1, run(roll).once(instance).uploaded)
+        assertTrue(database.mark().read() > 0)
     }
 
     @Test

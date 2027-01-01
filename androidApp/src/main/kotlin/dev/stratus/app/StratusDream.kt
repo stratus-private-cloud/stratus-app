@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The library as a screen saver (stratus-app#271): a Stratus's newest
- * photographs, the server's own pictures of them at the screen's width, one
+ * photographs, the server's own pictures of them at its larger size, one
  * every [SHOWN_MS] with a fade between. The next is fetched while the current
  * one is on screen. Without a timeline -- signed out, or another server --
  * it says so and shows nothing else.
@@ -85,12 +85,11 @@ class StratusDream : DreamService() {
             caption.text = "Stratus: no photographs to show. The screen saver needs a Stratus server with photographs on it."
             return
         }
-        val width = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
         var next = 0
         while (scope?.isActive == true) {
             val slide = slides[next % slides.size]
             next++
-            val picture = withContext(Dispatchers.IO) { pictureOf(slide, width) }
+            val picture = withContext(Dispatchers.IO) { pictureOf(slide) }
             if (picture == null) {
                 // A refusal or a file with no picture: on to the next, without
                 // spinning through the whole list while the server says not now.
@@ -106,8 +105,8 @@ class StratusDream : DreamService() {
         }
     }
 
-    private suspend fun pictureOf(slide: DavResource, width: Int): Bitmap? =
-        when (val got = appContainer(applicationContext).thumbnails.of(slide, width)) {
+    private suspend fun pictureOf(slide: DavResource): Bitmap? =
+        when (val got = appContainer(applicationContext).thumbnails.large(slide)) {
             is Thumbnail.Picture -> BitmapFactory.decodeByteArray(got.bytes, 0, got.bytes.size)
             else -> null
         }

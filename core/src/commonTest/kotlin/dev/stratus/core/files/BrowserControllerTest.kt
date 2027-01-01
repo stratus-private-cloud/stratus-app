@@ -16,6 +16,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -31,7 +32,10 @@ private class RecordingHandoff : FileHandoff {
     val saved = mutableListOf<String>()
     val sent = mutableListOf<String>()
     val links = mutableListOf<String?>()
+    /** Set, an open waits here before it is done: a download that is still going. */
+    var hold: CompletableDeferred<Unit>? = null
     override suspend fun open(name: String, contentType: String?, body: suspend (Sink) -> Unit) {
+        hold?.await()
         opened += name
     }
     override suspend fun save(name: String, contentType: String?, body: suspend (Sink) -> Unit) {
@@ -114,7 +118,7 @@ class BrowserControllerTest {
     // Waiting on the state rather than on the scheduler: the mock engine hops off
     // the test dispatcher, so advanceUntilIdle can return with the request still
     // in flight -- which shows up as an empty listing in a test that looks right.
-    private suspend fun BrowserController.settled(): BrowserState = state.first { !it.busy }
+    private suspend fun BrowserController.settled(): BrowserState = state.first { !it.busy && it.transfers == 0 }
 
     private fun listingOf(vararg entries: Pair<String, Boolean>) =
         { _: HttpRequestData -> HttpStatusCode.MultiStatus to listing(*entries) }
@@ -213,6 +217,19 @@ class BrowserControllerTest {
         // And the viewer swipes across months, not within one.
         browser.view(state.entries.first())
         assertEquals(3, browser.state.value.viewing?.among?.size)
+    }
+
+    @Test
+    fun aRefreshWhileAMonthIsLoadingListsNoMonthTwice() = runTest {
+        val browser = timeline(this)
+        browser.start()
+        browser.settled()
+
+        browser.loadMore()
+        browser.refresh()
+        browser.settled()
+        browser.loadMore()
+        assertEquals(listOf("/photos/2026/11", "/photos/2025/03"), browser.settled().months.map { it.path })
     }
 
     @Test
@@ -539,6 +556,28 @@ class BrowserControllerTest {
         assertEquals(listOf("a.txt"), handoff.opened)
         assertEquals(listOf("a.txt"), handoff.saved)
         assertEquals(listOf("a.txt"), handoff.sent)
+    }
+
+    @Test
+    fun aDownloadOutlivesWalkingAwayAndASecondOne() = runTest {
+        val browser = controller(this) { request ->
+            if (request.method.value == "GET") HttpStatusCode.OK to "some bytes"
+            else HttpStatusCode.MultiStatus to listing("/files/a.txt" to false, "/files/b.txt" to false)
+        }
+        browser.start()
+        val (a, b) = browser.settled().entries
+        val hold = CompletableDeferred<Unit>()
+        handoff.hold = hold
+
+        browser.openFile(a)
+        browser.refresh()
+        browser.state.first { !it.busy }
+        browser.openFile(b)
+        assertEquals(2, browser.state.value.transfers)
+
+        hold.complete(Unit)
+        assertEquals(null, browser.settled().failure)
+        assertEquals(listOf("a.txt", "b.txt"), handoff.opened.sorted())
     }
 
     @Test
@@ -920,7 +959,7 @@ class BrowserWithoutAServerTest {
         scope,
     )
 
-    private suspend fun BrowserController.settled(): BrowserState = state.first { !it.busy }
+    private suspend fun BrowserController.settled(): BrowserState = state.first { !it.busy && it.transfers == 0 }
 
     @Test
     fun aServerThatIsOffIsAFailureOnScreenAndNotACrash() = runTest {

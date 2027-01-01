@@ -18,6 +18,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readString
+import kotlinx.io.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -50,8 +57,23 @@ class DocumentTreeTest {
             HttpStatusCode.MultiStatus to multistatus("/files/holiday/" to true)
         request.method.value == "PROPFIND" && request.url.encodedPath == "/files/gone/" ->
             HttpStatusCode.NotFound to "no"
+        request.method.value == "PUT" -> putAnswers to ""
+        request.method.value == "GET" -> HttpStatusCode.OK to "from the server"
         else -> HttpStatusCode.Created to ""
     }
+
+    private var putAnswers = HttpStatusCode.Created
+
+    /** Where the File Provider would keep its copy of a file: a directory to itself. */
+    private fun copyOf(name: String): Path {
+        val home = Path(SystemTemporaryDirectory, "stratus-copy-${Random.nextLong()}")
+        SystemFileSystem.createDirectories(home)
+        return Path(home, name)
+    }
+
+    private fun textOf(path: Path) = SystemFileSystem.source(path).buffered().use { it.readString() }
+    private fun write(path: Path, text: String) = SystemFileSystem.sink(path).buffered().use { it.writeString(text) }
+    private fun asked(method: String) = seen.count { it.method.value == method }
 
     private fun multistatus(vararg entries: Pair<String, Boolean>) = buildString {
         append("""<multistatus xmlns="DAV:">""")
@@ -206,5 +228,53 @@ class DocumentTreeTest {
         // is the only honest one WebDAV gives (stratus-app#105).
         assertEquals("abc123", row?.etag)
         assertEquals(before, seen.size, "asking about a row it had just been given cost a request")
+    }
+
+    @Test
+    fun aListingThatWasWaitedForAnswersForItsRowsToo() = runTest {
+        val tree = tree()
+        tree.listKept(DocumentRef.of("/files/"))
+        val asked = seen.size
+
+        assertEquals("a.txt", tree.one(DocumentRef.of("/files/a.txt"))?.name)
+        assertEquals(asked, seen.size)
+    }
+
+    @Test
+    fun aCopyTheServerHasNotChangedIsNotFetchedAgain() = runTest {
+        val tree = tree()
+        val file = DocumentRef.of("/files/a.txt")
+        val copy = copyOf("a.txt")
+        tree.listKept(DocumentRef.of("/files/"))
+
+        tree.provide(file, copy.toString())
+        assertEquals("from the server", textOf(copy))
+        tree.provide(file, copy.toString())
+        assertEquals(1, asked("GET"))
+
+        // Thrown away by the system, so there is nothing to be current.
+        SystemFileSystem.delete(copy)
+        tree.provide(file, copy.toString())
+        assertEquals(2, asked("GET"))
+    }
+
+    @Test
+    fun anEditTheServerRefusedIsKeptAndSentAgainRatherThanFetchedOver() = runTest {
+        val tree = tree()
+        val file = DocumentRef.of("/files/a.txt")
+        val copy = copyOf("a.txt")
+        write(copy, "edited")
+
+        putAnswers = HttpStatusCode.InsufficientStorage
+        assertTrue(runCatching { tree.send(file, copy.toString(), null) }.isFailure)
+        assertTrue(tree.unsent(copy.toString()))
+
+        putAnswers = HttpStatusCode.Created
+        tree.provide(file, copy.toString())
+        settle()
+        assertEquals("edited", textOf(copy))
+        assertEquals(0, asked("GET"))
+        assertEquals(2, asked("PUT"))
+        assertTrue(!tree.unsent(copy.toString()))
     }
 }

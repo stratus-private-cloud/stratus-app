@@ -97,6 +97,18 @@ class ThumbnailsTest {
     }
 
     @Test
+    fun aWholeScreenIsAskedForAtTheLargerSizeAndNotKept() = runTest {
+        val thumbs = thumbnails { HttpStatusCode.OK to "jpeg" }
+        val photo = DavResource(path = "/photos/2026/11/a.jpg", isDirectory = false, source = "/files/a.jpg")
+
+        assertIs<Thumbnail.Picture>(thumbs.large(photo))
+        assertIs<Thumbnail.Picture>(thumbs.large(photo))
+
+        assertEquals(listOf("1200", "1200"), seen.map { it.url.parameters["size"] })
+        assertEquals("/thumb/a.jpg", seen.first().url.encodedPath)
+    }
+
+    @Test
     fun aFileInAGeneratedCollectionIsAskedForWhereItReallyIs() = runTest {
         // A recording listed under /videos/ has no signable address there, so
         // asking by its listed path sent nothing and every tile was blank.

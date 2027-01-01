@@ -22,6 +22,8 @@ import io.ktor.utils.io.readRemaining
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readString
+import kotlinx.io.writeString
 
 /** The server, as a picker draws it in its sidebar. */
 data class DocumentRoot(
@@ -133,6 +135,18 @@ class DocumentTree(
         return dav.list(ref.davPath).sortedForPeople().map(::rowOf)
     }
 
+    /**
+     * [listNow], and kept: the File Provider asks about each row it was just
+     * given, and with nothing kept every one of those was a `PROPFIND` of its
+     * own (stratus-app#313).
+     */
+    suspend fun listKept(ref: DocumentRef): List<DocumentRow> = listNow(ref).also { rows ->
+        lock.withLock {
+            listings[ref] = Listing.Loaded(rows)
+            trim(ref)
+        }
+    }
+
     /** Throws the cached answer away and asks again. What pull-to-refresh is. */
     suspend fun refresh(ref: DocumentRef) = lock.withLock {
         listings[ref] = Listing.Loading
@@ -231,6 +245,43 @@ class DocumentTree(
     }
 
     /**
+     * A copy the system keeps at [toPath], made current (stratus-app#313).
+     *
+     * Beside it sit two notes. `.etag` is the version the copy was fetched
+     * at: while the server still says the same, nothing is downloaded. And
+     * `.unsent` is an edit that has not reached the server, which is sent
+     * again here and never downloaded over -- [send] is what leaves it.
+     */
+    suspend fun provide(ref: DocumentRef, toPath: String) {
+        val copy = Path(toPath)
+        if (unsent(toPath) && SystemFileSystem.exists(copy)) return send(ref, toPath, null)
+        val note = noteBeside(toPath, ETAG)
+        val etag = one(ref)?.etag
+        if (etag != null && SystemFileSystem.exists(copy) && read(note) == etag) return
+        SystemFileSystem.delete(note, mustExist = false)
+        download(ref, toPath)
+        if (etag != null) SystemFileSystem.sink(note).buffered().use { it.writeString(etag) }
+    }
+
+    /** [upload], for a copy the system keeps: marked until the server has it. */
+    suspend fun send(ref: DocumentRef, fromPath: String, contentType: String?) {
+        SystemFileSystem.sink(noteBeside(fromPath, UNSENT)).buffered().use { }
+        upload(ref, fromPath, contentType)
+        // Whatever the server calls the new content, it is not what was fetched.
+        SystemFileSystem.delete(noteBeside(fromPath, ETAG), mustExist = false)
+        SystemFileSystem.delete(noteBeside(fromPath, UNSENT), mustExist = false)
+    }
+
+    /** Whether the copy at [path] holds an edit the server never took. */
+    fun unsent(path: String): Boolean = SystemFileSystem.exists(noteBeside(path, UNSENT))
+
+    // One copy to a directory, which is how the File Provider lays them out.
+    private fun noteBeside(path: String, name: String) = Path(Path(path).parent ?: Path("."), name)
+
+    private fun read(note: Path): String? =
+        if (SystemFileSystem.exists(note)) SystemFileSystem.source(note).buffered().use { it.readString() } else null
+
+    /**
      * The server's own rendering of a picture, where there is one to be had.
      *
      * [Thumbnails] is shared with whatever else asks for one, so a picker
@@ -267,13 +318,20 @@ class DocumentTree(
             lock.withLock {
                 listings[ref] = answer
                 fetching.remove(ref)
-                // Bounded, oldest answer first, or every folder a picker ever
-                // opened stayed for the life of the process (stratus-app#240).
-                val oldest = listings.keys.filter { it !in fetching && it != ref }
-                oldest.take(maxOf(0, listings.size - MOST_LISTINGS)).forEach { listings.remove(it) }
+                trim(ref)
             }
             changed(ref)
         }
+    }
+
+    /**
+     * Bounded, oldest answer first, or every folder a picker ever opened
+     * stayed for the life of the process (stratus-app#240). Called with
+     * [lock] held.
+     */
+    private fun trim(keep: DocumentRef) {
+        val oldest = listings.keys.filter { it !in fetching && it != keep }
+        oldest.take(maxOf(0, listings.size - MOST_LISTINGS)).forEach { listings.remove(it) }
     }
 
     private suspend fun dav(): DavClient? = connection()?.dav
@@ -307,5 +365,7 @@ class DocumentTree(
 
         /** Folders whose answers are kept: a picker's worth of walking back and forth. */
         private const val MOST_LISTINGS = 64
+        private const val ETAG = ".etag"
+        private const val UNSENT = ".unsent"
     }
 }

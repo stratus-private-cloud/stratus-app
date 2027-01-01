@@ -180,6 +180,16 @@ Three decisions in it are worth keeping:
   not enforce access groups**, so that part looks right there whatever it
   says, and only a device proves it -- which waits on stratus-app#5.
 
+**The copy the system keeps has two notes beside it** (stratus-app#313),
+written by `DocumentTree.provide` and `send`, so the rule is tested without a
+Mac. `.etag` is the version it was fetched at, and while the server still
+says the same an open downloads nothing. `.unsent` marks an edit the server
+has not taken: the copy is not thrown away, the next open sends it again
+instead of fetching over it, and the row says why through `uploadingError`
+-- that last part only while the extension's process lives. An enumeration is
+kept as the tree's listing, so asking about a row is not a `PROPFIND` each,
+and a file's type comes from its name.
+
 What neither platform promises is synchronisation: no local copy of the tree,
 no offline edits, no conflict resolution. Both are clients that read when they
 are asked.
@@ -525,6 +535,12 @@ Three surfaces, and no more than three:
    built with the app's own pinning, because a self-hosted certificate is the
    normal case. iOS is `AVPlayer` with a queue of our own, since
    `AVQueuePlayer` forgets a track once it has played; it cannot honour a pin.
+   **Play is offered only where a link can be signed** (stratus-app#312),
+   for music and films alike: on any other server there is no key, the
+   action did nothing, and a tap is Open again, which works anywhere.
+   The end of an item is announced by every player in the process, so the
+   queue moves on only for its own item -- a film ending on the video screen
+   used to skip the music (stratus-app#309).
 
    **The Android service is a `MediaLibraryService`** (stratus-app#267),
    because a library is what Android Auto, a watch and the Assistant read.
@@ -1015,6 +1031,13 @@ the system uses to view it; download keeps a copy. On Android that copy has an
 obvious home, on iOS it means the share sheet or the Files app, because there is
 no general filesystem to put it in.
 
+**A file on its way down is not the listing's job** (stratus-app#310).
+`BrowserController` keeps one `running` for whatever lists or changes a
+folder, and each of those cancels the one before; open, download and send
+shared it, so walking into a folder or pulling to refresh ended a download
+with nothing said. They are jobs of their own now, counted in
+`BrowserState.transfers` beside `busy`, and several run at once.
+
 **And sending is a third** (stratus-app#208): `ACTION_SEND` with the file as
 `EXTRA_STREAM`, through the same `FileProvider` Open uses -- the grant rides
 on the `ClipData`, which is what the chooser passes on. It is sharing for any
@@ -1349,10 +1372,16 @@ no test can watch it. So it decides nothing, and all of this lives in
 - **A photograph deleted from the phone while it waited is dropped**
   (stratus-app#307), not retried: it failed every hour for ever and the backup
   never said it had finished. Asked only after a failure
-  (`AssetSource.holds`), only with the whole library in view, and never
-  settled, since it never arrived. What that costs: one put back from the
-  phone's own trash afterwards is behind the mark and waits for **Check
-  everything again**.
+  (`AssetSource.holds`) and never settled, since it never arrived. What
+  that costs: one put back from the phone's own trash afterwards is behind
+  the mark and waits for **Check everything again**.
+- **With part of the library in view the mark is not used**
+  (stratus-app#342): a pass lists all it can see, which is what somebody
+  chose by hand, and leaves the mark where it was -- so an older photograph
+  chosen later is found. One that cannot be seen is dropped there too, where
+  it may only have stopped being shown, and the mark goes back to nothing
+  with it: the first pass with everything in view lists the library once and
+  queues it again if it is still there.
 - **One upload at a time.** On a phone, several at once drains the battery and
   saturates the uplink without finishing any sooner. **And one pass at a time**
   (stratus-app#229), which `Backup.pass` holds rather than any scheduler:
@@ -1543,9 +1572,10 @@ retried on every update would loop.
 **`StratusDream` is a `DreamService`** showing what `slideshow` picks in
 common code: the newest two hundred pictures of `photos/`, listed a month at
 a time back from now and stopping once there are enough, then shuffled by a
-seed. Each is `Thumbnails.of` at the screen's longer side, so it is the
-server's JPEG and a Stratus's alone, and the next is fetched while the current
-one shows. Views rather than Compose, two `ImageView`s crossfading, because a
+seed. Each is `Thumbnails.large`, the 1200 pixels a Stratus makes on demand
+and the cast asks for too -- `Thumbnails.of` stops at 300 for the grids, which
+is what a whole screen was being shown until stratus-app#311 -- so it is the
+server's JPEG and a Stratus's alone, and it stays out of the tiles' cache. Views rather than Compose, two `ImageView`s crossfading, because a
 dream is a window with no activity behind it. What starts it is the system,
 so the end-to-end suite proves the slides and their pictures and leaves the
 dream itself to stratus-app#117.

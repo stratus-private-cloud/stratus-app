@@ -53,4 +53,16 @@ class VideoTest {
         assertEquals("clip", shown.single().first.title)
         assertEquals("AB:CD", shown.single().second.pin)
     }
+
+    @Test
+    fun aFilmNoLinkCanBeSignedForIsNotOffered() {
+        val screen = VideoScreen { _, _ -> }
+        assertTrue(VideoController(screen, links, TrustPolicy()).canPlay(film("clip.mp4")))
+        // Any server that is not a Stratus: no key, so nothing to hand a player.
+        val keyless = ShareLinks("https://host/", "edu", ShareKey { null })
+        assertTrue(!VideoController(screen, keyless, TrustPolicy()).canPlay(film("clip.mp4")))
+        // And a film outside the tree with nowhere it really is.
+        val stray = DavResource("/videos/2024/06/clip.mp4", isDirectory = false)
+        assertTrue(!VideoController(screen, links, TrustPolicy()).canPlay(stray))
+    }
 }

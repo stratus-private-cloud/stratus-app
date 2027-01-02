@@ -65,6 +65,11 @@ jobs:
     # Only this job publishes anything, so only this one can write.
     permissions:
       contents: write
+    # A run that is not given the secrets -- a pull request from Dependabot or
+    # from a fork -- makes no APK: one signed with another key installs over
+    # nothing, and the emulator job builds the app anyway.
+    env:
+      SIGNED: ${{ secrets.STRATUS_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -84,14 +89,13 @@ jobs:
         run: make toolchain BUILD_CACHE="--cache-from type=gha --cache-to type=gha,mode=max --load"
 
       - name: Build, signed with the key this repository keeps
+        if: env.SIGNED == 'true'
         run: make gradle ARGS="assemble --stacktrace"
         env:
           # Where crash reports go. A variable rather than a secret, because it
           # ends up inside the APK anyway; absent on a fork, whose build then
           # has no reporting to offer.
           SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          # Absent on a fork, where the build falls back to a throwaway debug
-          # key -- it still builds, its APK just will not install over ours.
           STRATUS_KEYSTORE_BASE64: ${{ secrets.STRATUS_KEYSTORE_BASE64 }}
           STRATUS_KEYSTORE_PASSWORD: ${{ secrets.STRATUS_KEYSTORE_PASSWORD }}
 
@@ -109,6 +113,7 @@ jobs:
       # `error` rather than a silent skip: an artifact nobody notices is missing
       # is worse than a failed build.
       - uses: actions/upload-artifact@v7.0.2
+        if: env.SIGNED == 'true'
         with:
           name: stratus-app-debug-apk
           path: androidApp/build/outputs/apk/play/debug/*.apk

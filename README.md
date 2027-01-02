@@ -598,7 +598,9 @@ One address, which never changes and needs no account:
 It is the current state of `main`, rebuilt and replaced on every push. Open it on
 the phone and install, or `adb install stratus.apk`.
 
-Every CI run, on a branch or not, also attaches the APK to itself under
+Every CI run that is given the signing key, on a branch or not -- one for a
+pull request from Dependabot or from a fork is not, and makes no APK -- also
+attaches the APK to itself under
 [Actions](https://github.com/stratus-private-cloud/stratus-app/actions) — useful for trying a
 change before it lands, though GitHub serves artifacts as a zip and only to
 somebody signed in.

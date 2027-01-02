@@ -28,6 +28,14 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Stratus
+        # The languages of dev.stratus.core.i18n (stratus-app#390). The
+        # sentences are Kotlin and need no .lproj; this is what makes the
+        # system offer the app's language in Settings and say its own parts
+        # -- the share sheet, the player's controls -- in the same one.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations:
+          - en
+          - es
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

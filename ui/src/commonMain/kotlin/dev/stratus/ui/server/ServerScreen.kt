@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.stratus.core.calendars.CalendarSetup
+import dev.stratus.core.i18n.t
 import dev.stratus.core.server.Server
 import dev.stratus.ui.ActionRow
 import dev.stratus.ui.FactRow
@@ -38,26 +39,26 @@ fun ServerScreen(
 ) {
     var signingOut by remember { mutableStateOf(false) }
 
-    Page("Server", onBack = onClose) {
-        Section("Signed in") {
-            FactRow(Glyph.ADDRESS, "Address", server.baseUrl)
-            FactRow(Glyph.USERNAME, "Username", server.username)
+    Page(t("Server"), onBack = onClose) {
+        Section(t("Signed in")) {
+            FactRow(Glyph.ADDRESS, t("Address"), server.baseUrl)
+            FactRow(Glyph.USERNAME, t("Username"), server.username)
         }
         Rule()
 
         ActionRow(
             Glyph.EDIT,
-            "Edit server",
-            "The sign-in form again, filled in. The backup record is kept.",
+            t("Edit server"),
+            t("The sign-in form again, filled in. The backup record is kept."),
             onClick = onEdit,
         )
         calendars?.let { setup ->
             ActionRow(
                 Glyph.EVENT,
-                "Calendars and contacts",
+                t("Calendars and contacts"),
                 when (setup) {
-                    is CalendarSetup.Davx5 -> "Opens DAVx⁵ with this server, the user and the password filled in."
-                    is CalendarSetup.Page -> "Opens the server's page that sets up this phone's own accounts."
+                    is CalendarSetup.Davx5 -> t("Opens DAVx⁵ with this server, the user and the password filled in.")
+                    is CalendarSetup.Page -> t("Opens the server's page that sets up this phone's own accounts.")
                 },
                 onClick = { onCalendars(setup) },
             )
@@ -67,8 +68,8 @@ fun ServerScreen(
         // guessed at from the word.
         ActionRow(
             Glyph.SIGN_OUT,
-            "Sign out",
-            "Forgets the password and what has been backed up here.",
+            t("Sign out"),
+            t("Forgets the password and what has been backed up here."),
             onClick = { signingOut = true },
         )
     }
@@ -76,22 +77,22 @@ fun ServerScreen(
     if (signingOut) {
         AlertDialog(
             onDismissRequest = { signingOut = false },
-            title = { Text("Sign out of ${server.baseUrl}?") },
+            title = { Text(t("Sign out of {0}?", server.baseUrl)) },
             // What it actually costs, rather than a generic are-you-sure. The
             // cache is rebuildable by walking the server, which is the whole
             // point of how it was designed -- but that walk is not free.
             text = {
                 Text(
-                    "The password is forgotten and so is the record of what has " +
+                    t("The password is forgotten and so is the record of what has " +
                         "already been backed up there. Nothing is lost on the server, but " +
                         "signing in again means looking through all of it once more to " +
-                        "work out what is already there.",
+                        "work out what is already there."),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { onSignOut(); signingOut = false }) { Text("Sign out") }
+                TextButton(onClick = { onSignOut(); signingOut = false }) { Text(t("Sign out")) }
             },
-            dismissButton = { TextButton(onClick = { signingOut = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { signingOut = false }) { Text(t("Cancel")) } },
         )
     }
 }

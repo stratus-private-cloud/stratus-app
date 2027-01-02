@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.ActionRow
 import dev.stratus.ui.BUILD_DATE
 import dev.stratus.ui.BUILD_VERSION
@@ -43,29 +44,29 @@ fun SettingsScreen(
     onReporting: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
-    Page("Settings", onBack = onClose) {
-        NavRow(Glyph.SERVER, "Server", serverAddress, onClick = onServer)
-        NavRow(Glyph.BACKUP, "Backup", backupSummary, onClick = onBackup)
-        if (onTrash != null) NavRow(Glyph.TRASH, "Trash", "What was deleted, until it is swept", onClick = onTrash)
+    Page(t("Settings"), onBack = onClose) {
+        NavRow(Glyph.SERVER, t("Server"), serverAddress, onClick = onServer)
+        NavRow(Glyph.BACKUP, t("Backup"), backupSummary, onClick = onBackup)
+        if (onTrash != null) NavRow(Glyph.TRASH, t("Trash"), t("What was deleted, until it is swept"), onClick = onTrash)
 
         // Neither the server's nor the backup's, and the third surface this
         // app has is this menu -- so it is a row here rather than a screen
         // holding one switch.
         if (reporting != null) {
             Rule()
-            Section("Privacy") {
-                SwitchRow(Glyph.REPORTS, "Send crash reports", checked = reporting, onChange = onReporting)
+            Section(t("Privacy")) {
+                SwitchRow(Glyph.REPORTS, t("Send crash reports"), checked = reporting, onChange = onReporting)
             }
             // What leaves the phone, said beside the switch rather than after it.
             Footnote(
-                "When the app crashes, the error and which phone it was on go to " +
+                t("When the app crashes, the error and which phone it was on go to " +
                     "Sentry, a service that is not your server. Never a photograph " +
-                    "or a password, but an error can name a server address or a file.",
+                    "or a password, but an error can name a server address or a file."),
             )
         }
 
         Rule()
-        Section("About") { Build() }
+        Section(t("About")) { Build() }
     }
 }
 
@@ -96,7 +97,7 @@ private fun Build() {
 
     ActionRow(
         Glyph.BUILD,
-        if (copied) "Copied" else "Build",
+        if (copied) t("Copied") else t("Build"),
         // The date and not the time: this answers how old the code is, and a
         // second-level timestamp belongs to a server that redeploys hourly.
         "$BUILD_VERSION · ${BUILD_DATE.substringBefore('T')}",

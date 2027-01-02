@@ -98,6 +98,17 @@ decides how many suggestions it shows and in what order, mixed with every other
 app's. They are on the icon's long-press menu too, after Files, Photos, Music
 and Videos. Signing out withdraws them.
 
+## Languages
+
+English and Spanish. The app follows the phone: the first of its languages the
+app speaks, and English where it speaks none of them. Both systems also offer
+the choice for this app alone, under the app's own entry in Settings. There is
+no switch inside the app.
+
+What stays in English whatever the phone says: what a server answers in its
+own words, the backup log, and the names of the folders a backup and a share
+make.
+
 ## Platform reality
 
 Worth knowing before judging the app for it:

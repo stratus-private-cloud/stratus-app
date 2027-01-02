@@ -31,6 +31,7 @@ import dev.stratus.core.dav.DavResource
 import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.SearchController
 import dev.stratus.core.files.SearchState
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.Footnote
 import dev.stratus.ui.Page
 
@@ -59,11 +60,11 @@ fun SearchScreen(
     val browsing by browser.state.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
-        Page("Search", onBack = onClose, scroll = false) {
+        Page(t("Search"), onBack = onClose, scroll = false) {
             OutlinedTextField(
                 value = state.term,
                 onValueChange = search::typed,
-                label = { Text("A word in the name") },
+                label = { Text(t("A word in the name")) },
                 singleLine = true,
                 // Not a search per keystroke: the answer has no ranking to improve
                 // as a word grows, and on somebody's own server every letter would
@@ -86,19 +87,19 @@ fun SearchScreen(
                 // drawing something for.
                 state.offered == null && state.ran == null -> {}
 
-                state.offered == false -> Explain("This server cannot search.")
+                state.offered == false -> Explain(t("This server cannot search."))
 
                 state.unreachable != null -> Explain(
-                    "The server did not answer.",
+                    t("The server did not answer."),
                     state.unreachable,
                 )
 
                 state.failure != null -> Explain(
-                    "The search did not go through.",
+                    t("The search did not go through."),
                     describe(state.failure!!),
                 )
 
-                state.empty -> Explain("Nothing matches \"${state.ran}\".")
+                state.empty -> Explain(t("Nothing matches \"{0}\".", state.ran))
 
                 else -> Results(state, browser, cast, onOpenFolder, picture)
             }
@@ -125,7 +126,7 @@ private fun Results(
     // Said above the list rather than at the end of it: somebody who has to
     // scroll to the bottom to learn the answer was cut has already decided
     // that what they wanted is not here.
-    if (state.cut) Footnote("The first ${state.found.size}, and there are more.")
+    if (state.cut) Footnote(t("The first {0}, and there are more.", state.found.size))
     LazyColumn(Modifier.fillMaxSize()) {
         items(state.found, key = { it.path }) { entry ->
             Entry(entry, browser, cast, onEnter = onOpenFolder, onView = { browser.view(entry, state.found) }, picture = picture)
@@ -156,7 +157,7 @@ private fun Where(folder: String, everywhere: Boolean, onPick: (Boolean) -> Unit
         FilterChip(
             selected = everywhere,
             onClick = { onPick(true) },
-            label = { Text("Everywhere") },
+            label = { Text(t("Everywhere")) },
         )
     }
 }

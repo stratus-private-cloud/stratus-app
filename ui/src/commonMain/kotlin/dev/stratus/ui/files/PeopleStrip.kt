@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.stratus.core.dav.DavResource
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.TilePictures
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
@@ -50,7 +51,7 @@ fun PeopleStrip(
     ) {
         people.forEach { person -> Face(person, picture, onPerson) }
         Spacer(Modifier.weight(1f))
-        Text("People", style = MaterialTheme.typography.titleMedium)
+        Text(t("People"), style = MaterialTheme.typography.titleMedium)
         Symbol(Glyph.MORE, Modifier.clearAndSetSemantics {})
         Spacer(Modifier.width(4.dp))
     }

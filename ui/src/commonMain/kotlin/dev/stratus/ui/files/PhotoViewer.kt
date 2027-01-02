@@ -52,6 +52,7 @@ import dev.stratus.core.files.BrowserController
 import dev.stratus.core.files.Confirmation
 import dev.stratus.core.files.Original
 import dev.stratus.core.files.Viewing
+import dev.stratus.core.i18n.t
 import dev.stratus.ui.Glyph
 import dev.stratus.ui.Symbol
 import dev.stratus.ui.decodeOriginal
@@ -92,25 +93,25 @@ internal fun PhotoViewer(viewing: Viewing, controller: BrowserController) {
                     )
                     IconButton(
                         onClick = { controller.details(shown) },
-                        modifier = Modifier.semantics { contentDescription = "Details of ${shown.name}" },
+                        modifier = Modifier.semantics { contentDescription = t("Details of {0}", shown.name) },
                     ) { Symbol(Glyph.DETAILS, Modifier.clearAndSetSemantics {}, color = Color.White) }
                     Box {
                         IconButton(
                             onClick = { menuOpen = true },
-                            modifier = Modifier.semantics { contentDescription = "Actions on ${shown.name}" },
+                            modifier = Modifier.semantics { contentDescription = t("Actions on {0}", shown.name) },
                         ) { Symbol(Glyph.ACTIONS, Modifier.clearAndSetSemantics {}, color = Color.White) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            ViewerAction(Glyph.OPEN, "Open in another app") { menuOpen = false; controller.openFile(shown) }
-                            ViewerAction(Glyph.DOWNLOAD, "Download") { menuOpen = false; controller.saveFile(shown) }
-                            ViewerAction(Glyph.SEND, "Send the file") { menuOpen = false; controller.sendFile(shown) }
+                            ViewerAction(Glyph.OPEN, t("Open in another app")) { menuOpen = false; controller.openFile(shown) }
+                            ViewerAction(Glyph.DOWNLOAD, t("Download")) { menuOpen = false; controller.saveFile(shown) }
+                            ViewerAction(Glyph.SEND, t("Send the file")) { menuOpen = false; controller.sendFile(shown) }
                             if (controller.canShare) {
-                                ViewerAction(Glyph.SHARE, "Share a link") {
+                                ViewerAction(Glyph.SHARE, t("Share a link")) {
                                     menuOpen = false
                                     controller.ask(Confirmation.Share(shown))
                                 }
                             }
                             if (!controller.trash) {
-                                ViewerAction(Glyph.DELETE, "Delete") {
+                                ViewerAction(Glyph.DELETE, t("Delete")) {
                                     menuOpen = false
                                     controller.ask(Confirmation.Delete(shown))
                                 }
@@ -151,9 +152,9 @@ private fun Photo(entry: DavResource, controller: BrowserController, onTap: () -
             value = when (val original = controller.original(entry)) {
                 is Original.Bytes -> withContext(Dispatchers.Default) { decodeOriginal(original.bytes, longest) }
                     ?.let(Shown::Ready)
-                    ?: Shown.Unshown("This phone cannot read this picture.")
-                Original.TooLarge -> Shown.Unshown("This picture is too large to show here.")
-                Original.Failed -> Shown.Unshown("The picture could not be downloaded.")
+                    ?: Shown.Unshown(t("This phone cannot read this picture."))
+                Original.TooLarge -> Shown.Unshown(t("This picture is too large to show here."))
+                Original.Failed -> Shown.Unshown(t("The picture could not be downloaded."))
             }
         }
         when (val s = shown) {
@@ -161,7 +162,7 @@ private fun Photo(entry: DavResource, controller: BrowserController, onTap: () -
             is Shown.Ready -> Zoomable(s.image, onTap)
             is Shown.Unshown -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(s.why, color = Color.White)
-                TextButton(onClick = { controller.openFile(entry) }) { Text("Open in another app") }
+                TextButton(onClick = { controller.openFile(entry) }) { Text(t("Open in another app")) }
             }
         }
     }

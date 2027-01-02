@@ -35,7 +35,7 @@ private val version = Properties().apply {
 
 android {
     namespace = "dev.stratus.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "dev.stratus.app"

@@ -10,17 +10,12 @@ updates:
     # gradle/libs.versions.toml, and is raised by hand when that stops
     # being true.
     ignore:
-      # 1.12 compiles against API 37, which has no platform published yet.
-      - dependency-name: "org.jetbrains.compose"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # The test rule has to be the androidx Compose that one resolves to.
+      # The test rule has to be the androidx Compose that Compose Multiplatform
+      # resolves to, so it moves by hand when that one does.
       - dependency-name: "androidx.compose.ui:*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Compose Multiplatform's own; apart from it there would be two copies.
       - dependency-name: "org.jetbrains.androidx.lifecycle:*"
-      # 1.19 wants compileSdk 37 as well.
-      - dependency-name: "androidx.core:core-ktx"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Moves with Sentry Cocoa in iosApp/project.yml, which nothing here reads.
       - dependency-name: "io.sentry:sentry-kotlin-multiplatform"
 

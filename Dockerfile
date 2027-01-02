@@ -7,8 +7,9 @@
 ARG JDK_VERSION=21
 ARG CMDLINE_TOOLS=16111833
 # From 37 on a platform is published under its minor version, and there is no
-# plain `android-37` to ask for.
-ARG ANDROID_PLATFORM=37.0
+# plain `android-37` to ask for. It is the one the modules name in `compileSdk`:
+# Compose 1.13 refuses to be compiled against anything below 37.1.
+ARG ANDROID_PLATFORM=37.2
 # Not the newest build-tools, but the one AGP asks for: nothing pins
 # `buildToolsVersion` in Gradle, so AGP picks its own default and downloads it if
 # the image has anything else -- which is what a baked 36.1.0 was doing, adding

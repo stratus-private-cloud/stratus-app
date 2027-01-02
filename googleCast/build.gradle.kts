@@ -7,7 +7,7 @@ plugins {
 // `foss` one F-Droid builds never sees it (stratus-app#288).
 android {
     namespace = "dev.stratus.googlecast"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         minSdk = 29

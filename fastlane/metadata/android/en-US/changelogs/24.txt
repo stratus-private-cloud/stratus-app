@@ -1,0 +1,8 @@
+• The app is in Spanish as well as English, and follows the phone's language
+• Make a folder, and move or copy files to another
+• Order a folder by name, size or date, and narrow it by name
+• Download or send several files at once
+• A film closed half way is offered from where it was left
+• The timeline starts at any year, a tap away
+• Photographs and videos have their picture beside their name
+• Many fixes to backup, downloads and casting

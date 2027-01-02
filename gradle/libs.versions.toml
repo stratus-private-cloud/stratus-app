@@ -1,9 +1,7 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-# Not 1.12: it requires compiling against API 37, and Google has published no
-# android-37 platform yet -- only build-tools. Raise this when they do.
-compose = "1.11.1"
+compose = "1.12.2"
 ktor = "3.6.3"
 coroutines = "1.11.0"
 xmlutil = "1.0.2"
@@ -21,9 +19,9 @@ androidxTestJunit = "1.3.0"
 androidxTestOrchestrator = "1.6.1"
 androidxTestServices = "1.6.0"
 uiautomator = "2.3.0"
-# The androidx Compose that Compose Multiplatform 1.11 resolves to on Android;
+# The androidx Compose that Compose Multiplatform 1.12 resolves to on Android;
 # the test rule has to be the same one or it drives a UI it does not know.
-composeUiTest = "1.11.2"
+composeUiTest = "1.12.1"
 # The last stable one. 0.28 moves Apple to SwiftPM through a Gradle plugin of its
 # own; this links Sentry Cocoa from the Xcode project instead, at the version
 # below, which has to be the one this release was built against.

@@ -14,7 +14,7 @@ kotlin {
 
     androidLibrary {
         namespace = "dev.stratus.core"
-        compileSdk = 36
+        compileSdk = 37
         minSdk = 29
 
         // The Android halves were compiled and never run. This is the only way

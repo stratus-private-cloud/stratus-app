@@ -4,16 +4,14 @@ kotlin = "2.5.0"
 # Not 1.12: it requires compiling against API 37, and Google has published no
 # android-37 platform yet -- only build-tools. Raise this when they do.
 compose = "1.11.1"
-ktor = "3.5.2"
+ktor = "3.6.3"
 coroutines = "1.11.0"
 xmlutil = "1.0.2"
 sqlite = "2.7.1"
 activityCompose = "1.13.0"
 lifecycleRuntime = "2.10.0"
-# Not 1.19: it wants compileSdk 37, which Google has published build-tools for
-# and no platform. Same wall as Compose above; raise both when it appears.
-androidxCore = "1.18.0"
-androidxMediarouter = "1.8.1"
+androidxCore = "1.20.0"
+androidxMediarouter = "1.9.1"
 androidxFragment = "1.9.2"
 media3 = "1.8.0"
 playServicesCast = "22.3.1"

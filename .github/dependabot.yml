@@ -18,9 +18,6 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Compose Multiplatform's own; apart from it there would be two copies.
       - dependency-name: "org.jetbrains.androidx.lifecycle:*"
-      # 1.19 wants compileSdk 37 as well.
-      - dependency-name: "androidx.core:core-ktx"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # Moves with Sentry Cocoa in iosApp/project.yml, which nothing here reads.
       - dependency-name: "io.sentry:sentry-kotlin-multiplatform"
 

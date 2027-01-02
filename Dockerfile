@@ -6,7 +6,9 @@
 
 ARG JDK_VERSION=21
 ARG CMDLINE_TOOLS=16111833
-ARG ANDROID_PLATFORM=36
+# From 37 on a platform is published under its minor version, and there is no
+# plain `android-37` to ask for.
+ARG ANDROID_PLATFORM=37.0
 # Not the newest build-tools, but the one AGP asks for: nothing pins
 # `buildToolsVersion` in Gradle, so AGP picks its own default and downloads it if
 # the image has anything else -- which is what a baked 36.1.0 was doing, adding
